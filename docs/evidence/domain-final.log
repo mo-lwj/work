@@ -1,0 +1,122 @@
+
+> class-ledger-bmad@1.0.0 test
+> node --test tests/domain.test.mjs
+
+TAP version 13
+# Subtest: FIFO 批次保留收费与课酬快照，课程隔离
+ok 1 - FIFO 批次保留收费与课酬快照，课程隔离
+  ---
+  duration_ms: 19.5352
+  type: 'test'
+  ...
+# Subtest: 最后一位学员不足，所有状态（含 revision/audit）原样
+ok 2 - 最后一位学员不足，所有状态（含 revision/audit）原样
+  ---
+  duration_ms: 0.9944
+  type: 'test'
+  ...
+# Subtest: 100 元三课时分次消课退款，分币守恒及 LIFO
+ok 3 - 100 元三课时分次消课退款，分币守恒及 LIFO
+  ---
+  duration_ms: 3.0677
+  type: 'test'
+  ...
+# Subtest: 请假缺勤不扣课、到期按上课日，赠课和延期审计
+ok 4 - 请假缺勤不扣课、到期按上课日，赠课和延期审计
+  ---
+  duration_ms: 2.0714
+  type: 'test'
+  ...
+# Subtest: 排课跳过假期、幂等；归档与重复班级成员拒绝
+ok 5 - 排课跳过假期、幂等；归档与重复班级成员拒绝
+  ---
+  duration_ms: 1.0199
+  type: 'test'
+  ...
+# Subtest: 报告单人投影，无电话价格及其他人；统计口径独立
+ok 6 - 报告单人投影，无电话价格及其他人；统计口径独立
+  ---
+  duration_ms: 1.2866
+  type: 'test'
+  ...
+# Subtest: 备份恢复等价，结构、余额、关联、未知版本篡改拒绝
+ok 7 - 备份恢复等价，结构、余额、关联、未知版本篡改拒绝
+  ---
+  duration_ms: 2.5821
+  type: 'test'
+  ...
+# Subtest: 输入边界、商品所得、提醒边界、查询只读
+ok 8 - 输入边界、商品所得、提醒边界、查询只读
+  ---
+  duration_ms: 1.1067
+  type: 'test'
+  ...
+# Subtest: 耗尽课程仍提醒；高余额有效期 0/7/8 天、过期及归档分开判断
+ok 9 - 耗尽课程仍提醒；高余额有效期 0/7/8 天、过期及归档分开判断
+  ---
+  duration_ms: 2.2493
+  type: 'test'
+  ...
+# Subtest: 恢复拒绝低 sequence；合法恢复后继续生成 ID 无碰撞
+ok 10 - 恢复拒绝低 sequence；合法恢复后继续生成 ID 无碰撞
+  ---
+  duration_ms: 1.5075
+  type: 'test'
+  ...
+# Subtest: 单节跨批次课酬仅舍入一次；两节半课分别结算
+ok 11 - 单节跨批次课酬仅舍入一次；两节半课分别结算
+  ---
+  duration_ms: 1.5155
+  type: 'test'
+  ...
+# Subtest: 排课保留快照，未完成课可取消再排；完成课不可取消
+ok 12 - 排课保留快照，未完成课可取消再排；完成课不可取消
+  ---
+  duration_ms: 1.0817
+  type: 'test'
+  ...
+# Subtest: 9999 年末单日排课正确结束
+ok 13 - 9999 年末单日排课正确结束
+  ---
+  duration_ms: 0.3181
+  type: 'test'
+  ...
+# Subtest: 原生导出契约：JSON/PNG 写入 Cache 并分享 URI；网页走下载
+ok 14 - 原生导出契约：JSON/PNG 写入 Cache 并分享 URI；网页走下载
+  ---
+  duration_ms: 1.0304
+  type: 'test'
+  ...
+# Subtest: FileReader error/abort 明确拒绝，成功返回 Base64
+ok 15 - FileReader error/abort 明确拒绝，成功返回 Base64
+  ---
+  duration_ms: 0.4119
+  type: 'test'
+  ...
+# Subtest: 历史报告准确采用已签到课快照，排除缺勤学员
+ok 16 - 历史报告准确采用已签到课快照，排除缺勤学员
+  ---
+  duration_ms: 0.7939
+  type: 'test'
+  ...
+# Subtest: 退款报价在并发新卡后失效，不接受变化金额
+ok 17 - 退款报价在并发新卡后失效，不接受变化金额
+  ---
+  duration_ms: 0.7318
+  type: 'test'
+  ...
+# Subtest: 演示初始化为完整纯命令，非空账本拒绝且无部分变更
+ok 18 - 演示初始化为完整纯命令，非空账本拒绝且无部分变更
+  ---
+  duration_ms: 0.5354
+  type: 'test'
+  ...
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 137.7918

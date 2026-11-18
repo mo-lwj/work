@@ -1,0 +1,35 @@
+
+> class-ledger-bmad@1.0.0 test:e2e
+> playwright test
+
+[WebServer] (node:45728) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 19 tests using 1 worker
+
+(node:44496) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:44496) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 tests\browser.spec.mjs:8:1 › AC-1 教务界面：建档、报名、签到、报告与持久化 (858ms)
+  ok  2 tests\browser.spec.mjs:12:1 › 真实表单建档与默认课酬、HTML 文本转义、JSON 下载恢复 (1.3s)
+  ok  3 tests\browser.spec.mjs:22:1 › AC-2 真实同源两页同时签到，恰好一次成功 (339ms)
+  ok  4 tests\browser.spec.mjs:27:1 › 最后一位余额不足：持久化 revision/audit/第一位余额原样 (195ms)
+  ok  5 tests\browser.spec.mjs:30:1 › 退款真实表单 1 课时转换 2 单位，产生对应负流水 (537ms)
+  ok  6 tests\browser.spec.mjs:33:1 › 另一页写入保留报名草稿与报告，显式刷新加载最新数据 (782ms)
+  ok  7 tests\browser.spec.mjs:39:1 › 排课快照显示、取消再排及完成课不能取消 (1.0s)
+  ok  8 tests\browser.spec.mjs:44:1 › AC-3 单人投影隔离、PNG 长记录分页 (301ms)
+  ok  9 tests\browser.spec.mjs:47:1 › AC-4 有效备份恢复等价、损坏恢复拒绝且不写回 (186ms)
+  ok 10 tests\browser.spec.mjs:50:1 › NFR-02 断网后新增学员、报名、签到并重新打开保留 (715ms)
+PERFORMANCE {"milliseconds":1.800000000745058,"summary":{"netCashCents":1000000,"receiptsCents":1000000,"refundCents":0,"recognizedCents":0,"completedLessons":0,"attendance":0,"units":0,"teacherCents":200000},"students":1000,"ledger":10000,"userAgent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/145.0.7632.6 Safari/537.36"}
+  ok 11 tests\browser.spec.mjs:53:1 › NFR-03 1000 学员与 10000 账本统计 < 1000ms (185ms)
+  ok 12 tests\browser.spec.mjs:56:1 › 恢复代际：旧连接与备份读取不能绕过拒绝，显式刷新后可写 (270ms)
+  ok 13 tests\browser.spec.mjs:60:1 › 退款预览取消零写入，确认期间并发新卡导致报价拒绝 (629ms)
+  ok 14 tests\browser.spec.mjs:64:1 › 签到必须明确选择；赠课切换清零，之后可显式覆盖课酬 (819ms)
+  ok 15 tests\browser.spec.mjs:68:1 › 真实建班与按周表单：两学员、多星期、半课时和假期 (629ms)
+  ok 16 tests\browser.spec.mjs:71:1 › 两页同时初始化演示仅一次成功 (302ms)
+  ok 17 tests\browser.spec.mjs:72:1 › 超过50MB的合法空白填充备份仍可校验恢复 (820ms)
+  ok 18 tests\browser.spec.mjs:73:1 › 资源缓存状态区分失败与原生就绪 (223ms)
+  ok 19 tests\browser.spec.mjs:74:1 › 异步报告切换学员及恢复使旧结果失效，分享匹配当前预览 (3.0s)
+
+  19 passed (15.6s)

@@ -1,0 +1,541 @@
+{
+  "format": "keheng-ledger",
+  "schemaVersion": 1,
+  "exportedAt": "2026-11-18T10:31:52.146Z",
+  "state": {
+    "schemaVersion": 1,
+    "revision": 16,
+    "sequence": 30,
+    "settings": {
+      "name": "课衡教务"
+    },
+    "students": [
+      {
+        "id": "demo-one",
+        "archived": false,
+        "name": "虚构演示学员",
+        "phone": "",
+        "note": ""
+      }
+    ],
+    "courses": [
+      {
+        "id": "demo-course",
+        "name": "综合美术"
+      }
+    ],
+    "teachers": [
+      {
+        "id": "demo-teacher",
+        "name": "虚构演示教师",
+        "rateCents": 6000
+      }
+    ],
+    "classes": [
+      {
+        "id": "demo-class",
+        "name": "演示班",
+        "courseId": "demo-course",
+        "teacherId": "demo-teacher",
+        "studentIds": [
+          "demo-one"
+        ]
+      }
+    ],
+    "packages": [
+      {
+        "id": "package-5",
+        "sequence": 5,
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "units": 6,
+        "cents": 25500,
+        "remainingUnits": 0,
+        "remainingCents": 0,
+        "teacherRateCents": 6000,
+        "date": "2026-11-01",
+        "expiry": "",
+        "kind": "purchase"
+      },
+      {
+        "id": "package-8",
+        "sequence": 8,
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "units": 6,
+        "cents": 30000,
+        "remainingUnits": 2,
+        "remainingCents": 10000,
+        "teacherRateCents": 7000,
+        "date": "2026-11-02",
+        "expiry": "",
+        "kind": "purchase"
+      }
+    ],
+    "lessons": [
+      {
+        "id": "lesson-11",
+        "classId": "demo-class",
+        "className": "演示班",
+        "courseId": "demo-course",
+        "courseName": "综合美术",
+        "teacherId": "demo-teacher",
+        "teacherName": "虚构演示教师",
+        "studentIds": [
+          "demo-one"
+        ],
+        "studentNames": {
+          "demo-one": "虚构演示学员"
+        },
+        "date": "2026-11-03",
+        "time": "10:00",
+        "units": 2,
+        "status": "completed",
+        "attendance": {
+          "demo-one": "present"
+        }
+      },
+      {
+        "id": "lesson-15",
+        "classId": "demo-class",
+        "className": "演示班",
+        "courseId": "demo-course",
+        "courseName": "综合美术",
+        "teacherId": "demo-teacher",
+        "teacherName": "虚构演示教师",
+        "studentIds": [
+          "demo-one"
+        ],
+        "studentNames": {
+          "demo-one": "虚构演示学员"
+        },
+        "date": "2026-11-04",
+        "time": "10:00",
+        "units": 2,
+        "status": "completed",
+        "attendance": {
+          "demo-one": "present"
+        }
+      },
+      {
+        "id": "lesson-19",
+        "classId": "demo-class",
+        "className": "演示班",
+        "courseId": "demo-course",
+        "courseName": "综合美术",
+        "teacherId": "demo-teacher",
+        "teacherName": "虚构演示教师",
+        "studentIds": [
+          "demo-one"
+        ],
+        "studentNames": {
+          "demo-one": "虚构演示学员"
+        },
+        "date": "2026-11-05",
+        "time": "10:00",
+        "units": 2,
+        "status": "completed",
+        "attendance": {
+          "demo-one": "present"
+        }
+      },
+      {
+        "id": "lesson-23",
+        "classId": "demo-class",
+        "className": "演示班",
+        "courseId": "demo-course",
+        "courseName": "综合美术",
+        "teacherId": "demo-teacher",
+        "teacherName": "虚构演示教师",
+        "studentIds": [
+          "demo-one"
+        ],
+        "studentNames": {
+          "demo-one": "虚构演示学员"
+        },
+        "date": "2026-11-06",
+        "time": "10:00",
+        "units": 2,
+        "status": "completed",
+        "attendance": {
+          "demo-one": "present"
+        }
+      }
+    ],
+    "ledger": [
+      {
+        "id": "ledger-6",
+        "type": "purchase",
+        "date": "2026-11-01",
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "packageId": "package-5",
+        "units": 6,
+        "valueCents": 25500,
+        "cashCents": 25500,
+        "teacherCents": 0
+      },
+      {
+        "id": "ledger-9",
+        "type": "purchase",
+        "date": "2026-11-02",
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "packageId": "package-8",
+        "units": 6,
+        "valueCents": 30000,
+        "cashCents": 30000,
+        "teacherCents": 0
+      },
+      {
+        "id": "ledger-13",
+        "type": "consume",
+        "lessonId": "lesson-11",
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "teacherId": "demo-teacher",
+        "date": "2026-11-03",
+        "units": 2,
+        "allocations": [
+          {
+            "packageId": "package-5",
+            "units": 2,
+            "cents": 8500,
+            "teacherCents": 6000,
+            "teacherRateCents": 6000
+          }
+        ],
+        "valueCents": 8500,
+        "cashCents": 0,
+        "teacherCents": 6000
+      },
+      {
+        "id": "ledger-17",
+        "type": "consume",
+        "lessonId": "lesson-15",
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "teacherId": "demo-teacher",
+        "date": "2026-11-04",
+        "units": 2,
+        "allocations": [
+          {
+            "packageId": "package-5",
+            "units": 2,
+            "cents": 8500,
+            "teacherCents": 6000,
+            "teacherRateCents": 6000
+          }
+        ],
+        "valueCents": 8500,
+        "cashCents": 0,
+        "teacherCents": 6000
+      },
+      {
+        "id": "ledger-21",
+        "type": "consume",
+        "lessonId": "lesson-19",
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "teacherId": "demo-teacher",
+        "date": "2026-11-05",
+        "units": 2,
+        "allocations": [
+          {
+            "packageId": "package-5",
+            "units": 2,
+            "cents": 8500,
+            "teacherCents": 6000,
+            "teacherRateCents": 6000
+          }
+        ],
+        "valueCents": 8500,
+        "cashCents": 0,
+        "teacherCents": 6000
+      },
+      {
+        "id": "ledger-25",
+        "type": "consume",
+        "lessonId": "lesson-23",
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "teacherId": "demo-teacher",
+        "date": "2026-11-06",
+        "units": 2,
+        "allocations": [
+          {
+            "packageId": "package-8",
+            "units": 2,
+            "cents": 10000,
+            "teacherCents": 7000,
+            "teacherRateCents": 7000
+          }
+        ],
+        "valueCents": 10000,
+        "cashCents": 0,
+        "teacherCents": 7000
+      },
+      {
+        "id": "ledger-27",
+        "type": "refund",
+        "studentId": "demo-one",
+        "courseId": "demo-course",
+        "date": "2026-11-07",
+        "units": 2,
+        "allocations": [
+          {
+            "packageId": "package-8",
+            "units": 2,
+            "cents": 10000,
+            "teacherCents": 0,
+            "teacherRateCents": 7000
+          }
+        ],
+        "valueCents": 10000,
+        "cashCents": -10000,
+        "teacherCents": 0
+      },
+      {
+        "id": "ledger-29",
+        "type": "product",
+        "name": "虚构教材",
+        "teacherId": "demo-teacher",
+        "date": "2026-11-08",
+        "cashCents": 5000,
+        "teacherCents": 1000,
+        "valueCents": 0,
+        "units": 0
+      }
+    ],
+    "holidays": [],
+    "audit": [
+      {
+        "id": "audit-1",
+        "revision": 1,
+        "type": "student.save",
+        "at": "2026-11-18T10:31:52.130Z",
+        "details": {
+          "type": "student.save",
+          "id": "demo-one",
+          "name": "虚构演示学员"
+        }
+      },
+      {
+        "id": "audit-2",
+        "revision": 2,
+        "type": "course.save",
+        "at": "2026-11-18T10:31:52.132Z",
+        "details": {
+          "type": "course.save",
+          "id": "demo-course",
+          "name": "综合美术"
+        }
+      },
+      {
+        "id": "audit-3",
+        "revision": 3,
+        "type": "teacher.save",
+        "at": "2026-11-18T10:31:52.132Z",
+        "details": {
+          "type": "teacher.save",
+          "id": "demo-teacher",
+          "name": "虚构演示教师",
+          "rateCents": 6000
+        }
+      },
+      {
+        "id": "audit-4",
+        "revision": 4,
+        "type": "class.save",
+        "at": "2026-11-18T10:31:52.132Z",
+        "details": {
+          "type": "class.save",
+          "id": "demo-class",
+          "name": "演示班",
+          "courseId": "demo-course",
+          "teacherId": "demo-teacher",
+          "studentIds": [
+            "demo-one"
+          ]
+        }
+      },
+      {
+        "id": "audit-7",
+        "revision": 5,
+        "type": "package.add",
+        "at": "2026-11-18T10:31:52.132Z",
+        "details": {
+          "type": "package.add",
+          "studentId": "demo-one",
+          "courseId": "demo-course",
+          "units": 6,
+          "cents": 25500,
+          "teacherRateCents": 6000,
+          "date": "2026-11-01"
+        }
+      },
+      {
+        "id": "audit-10",
+        "revision": 6,
+        "type": "package.add",
+        "at": "2026-11-18T10:31:52.133Z",
+        "details": {
+          "type": "package.add",
+          "studentId": "demo-one",
+          "courseId": "demo-course",
+          "units": 6,
+          "cents": 30000,
+          "teacherRateCents": 7000,
+          "date": "2026-11-02"
+        }
+      },
+      {
+        "id": "audit-12",
+        "revision": 7,
+        "type": "schedule",
+        "at": "2026-11-18T10:31:52.133Z",
+        "details": {
+          "type": "schedule",
+          "classId": "demo-class",
+          "start": "2026-11-03",
+          "end": "2026-11-03",
+          "weekdays": [
+            2
+          ],
+          "time": "10:00",
+          "units": 2
+        }
+      },
+      {
+        "id": "audit-14",
+        "revision": 8,
+        "type": "lesson.complete",
+        "at": "2026-11-18T10:31:52.142Z",
+        "details": {
+          "type": "lesson.complete",
+          "lessonId": "lesson-11",
+          "attendance": {
+            "demo-one": "present"
+          }
+        }
+      },
+      {
+        "id": "audit-16",
+        "revision": 9,
+        "type": "schedule",
+        "at": "2026-11-18T10:31:52.143Z",
+        "details": {
+          "type": "schedule",
+          "classId": "demo-class",
+          "start": "2026-11-04",
+          "end": "2026-11-04",
+          "weekdays": [
+            3
+          ],
+          "time": "10:00",
+          "units": 2
+        }
+      },
+      {
+        "id": "audit-18",
+        "revision": 10,
+        "type": "lesson.complete",
+        "at": "2026-11-18T10:31:52.143Z",
+        "details": {
+          "type": "lesson.complete",
+          "lessonId": "lesson-15",
+          "attendance": {
+            "demo-one": "present"
+          }
+        }
+      },
+      {
+        "id": "audit-20",
+        "revision": 11,
+        "type": "schedule",
+        "at": "2026-11-18T10:31:52.143Z",
+        "details": {
+          "type": "schedule",
+          "classId": "demo-class",
+          "start": "2026-11-05",
+          "end": "2026-11-05",
+          "weekdays": [
+            4
+          ],
+          "time": "10:00",
+          "units": 2
+        }
+      },
+      {
+        "id": "audit-22",
+        "revision": 12,
+        "type": "lesson.complete",
+        "at": "2026-11-18T10:31:52.143Z",
+        "details": {
+          "type": "lesson.complete",
+          "lessonId": "lesson-19",
+          "attendance": {
+            "demo-one": "present"
+          }
+        }
+      },
+      {
+        "id": "audit-24",
+        "revision": 13,
+        "type": "schedule",
+        "at": "2026-11-18T10:31:52.144Z",
+        "details": {
+          "type": "schedule",
+          "classId": "demo-class",
+          "start": "2026-11-06",
+          "end": "2026-11-06",
+          "weekdays": [
+            5
+          ],
+          "time": "10:00",
+          "units": 2
+        }
+      },
+      {
+        "id": "audit-26",
+        "revision": 14,
+        "type": "lesson.complete",
+        "at": "2026-11-18T10:31:52.144Z",
+        "details": {
+          "type": "lesson.complete",
+          "lessonId": "lesson-23",
+          "attendance": {
+            "demo-one": "present"
+          }
+        }
+      },
+      {
+        "id": "audit-28",
+        "revision": 15,
+        "type": "refund",
+        "at": "2026-11-18T10:31:52.145Z",
+        "details": {
+          "type": "refund",
+          "studentId": "demo-one",
+          "courseId": "demo-course",
+          "units": 2,
+          "date": "2026-11-07"
+        }
+      },
+      {
+        "id": "audit-30",
+        "revision": 16,
+        "type": "product.sell",
+        "at": "2026-11-18T10:31:52.145Z",
+        "details": {
+          "type": "product.sell",
+          "name": "虚构教材",
+          "teacherId": "demo-teacher",
+          "cents": 5000,
+          "teacherCents": 1000,
+          "date": "2026-11-08"
+        }
+      }
+    ]
+  }
+}

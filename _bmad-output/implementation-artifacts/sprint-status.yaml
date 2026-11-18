@@ -1,0 +1,64 @@
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created, ready for development
+#   - in-progress: Developer actively working on implementation
+#   - review: Implementation complete, ready for review
+#   - done: Story completed
+
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when its first story starts (via build's sprint sync)
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates the next story after the previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; the status view surfaces open ones
+generated: 11-18-2026 18:04
+last_updated: 11-18-2026 18:36
+project: 课衡教培管理
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+development_status:
+  epic-1: in-progress
+  1-1-学员档案: review
+  1-2-课程和教师: review
+  1-3-报名与续费: review
+  1-4-赠课及有效期: review
+  epic-1-retrospective: optional
+
+  epic-2: in-progress
+  2-1-班级管理: review
+  2-2-假期与周排课: review
+  2-3-签到-请假与失败回滚: review
+  2-4-并发与历史价格: review
+  epic-2-retrospective: optional
+
+  epic-3: in-progress
+  3-1-未消课退款: review
+  3-2-通用商品销售: review
+  3-3-日期统计与教师筛选: review
+  3-4-提醒: review
+  epic-3-retrospective: optional
+
+  epic-4: in-progress
+  4-1-家长报告: review
+  4-2-备份恢复与离线: review
+  4-3-机构设置与审计: review
+  4-4-请假补课-变更练习-初始-backlog: backlog
+  epic-4-retrospective: optional

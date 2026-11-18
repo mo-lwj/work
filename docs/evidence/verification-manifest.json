@@ -1,0 +1,30 @@
+{
+  "at": "2026-11-18T10:43:51.515056+00:00",
+  "sourceSHA256": {
+    "src/app.mjs": "ac49a0ecd232cb1d26d427173ab3e30077c841ed99f045f5209a141b152b4fdf",
+    "src/domain.mjs": "6b2cdb5c4ffa753852b4c49a24209d47fb6b6486aaf00e20c85f56ce2c09b37e",
+    "src/files.mjs": "22f23a7094ce520c173e118f6957df0e5ff9088fd07f4c5d00a7f962499fbcf4",
+    "src/report.mjs": "6a21dab0620320174c41a4837d5dd0ec1464f76bb60a1a63c0ad9108f96a038f",
+    "src/store.mjs": "30a50d933eca009fafba080809646168cad9ebbb0024eafed7bf2dfccba1b8c8",
+    "src/styles.css": "ace380b0e10cff2a7d143a1d0b465a3dd6a083276dae39d6b9f932057f1c3298",
+    "tests/browser.spec.mjs": "45f94b89f0854343d3b363096a2804f538bbce6783a319cbff1b74e1651f731f",
+    "tests/domain.test.mjs": "554671baf2038b314b5cef5ab501d2de3e35de228dc9b50d99fea75699893f03",
+    "index.html": "e1a046d6b51e250e33d7ab644f36018bd910834cc1f08bdc4be8c335f2ccb56d",
+    "package-lock.json": "8dcf26f24cde74cf2cf6fe20fb9967bc3896ffe18599247a05f84f8ae526c2ac"
+  },
+  "verification": {
+    "domain": "18/18 passed",
+    "browser": "19/19 passed",
+    "docs": "passed",
+    "syntheticSummaryMilliseconds": 1.8
+  },
+  "humanAcceptance": "pending",
+  "androidDevice": "not connected",
+  "apk": {
+    "file": "dist/keheng-debug.apk",
+    "bytes": 4127065,
+    "sha256": "98e42890fb2759c20fc346e4da8dd04306fee58abe187e200f5537fae2d3b9b4",
+    "appId": "cn.keheng.coursework",
+    "sourceAssetsMatch": true
+  }
+}

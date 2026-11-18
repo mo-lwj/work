@@ -1,0 +1,25 @@
+{
+  "at": "2026-11-18T10:31:52.147Z",
+  "actor": "Codex AI automated pure-domain check",
+  "data": "fictional",
+  "beforeRefund": {
+    "netCashCents": 55500,
+    "receiptsCents": 55500,
+    "refundCents": 0,
+    "recognizedCents": 35500,
+    "completedLessons": 4,
+    "attendance": 4,
+    "units": 8,
+    "teacherCents": 25000
+  },
+  "final": {
+    "netCashCents": 50500,
+    "receiptsCents": 60500,
+    "refundCents": 10000,
+    "recognizedCents": 35500,
+    "completedLessons": 4,
+    "attendance": 4,
+    "units": 8,
+    "teacherCents": 26000
+  }
+}
