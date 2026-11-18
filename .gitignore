@@ -1,0 +1,13 @@
+node_modules/
+www/
+dist/
+test-results/
+playwright-report/
+.tooling/
+*.user.toml
+android/.gradle/
+android/local.properties
+android/**/build/
+.env*
+*.keystore
+*.jks

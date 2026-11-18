@@ -1,0 +1,22 @@
+{
+  "name": "class-ledger-bmad",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "BMAD coursework: offline training institution lesson ledger",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "node scripts/server.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/domain.test.mjs",
+    "test:e2e": "playwright test",
+    "check:docs": "node scripts/check-docs.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "7.6.10",
+    "@capacitor/android": "7.6.10",
+    "@capacitor/share": "7.0.0",
+    "@capacitor/filesystem": "7.0.0"
+  },
+  "devDependencies": { "@capacitor/cli": "7.6.10", "@playwright/test": "1.58.2" }
+}
