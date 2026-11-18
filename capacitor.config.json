@@ -1,0 +1,6 @@
+{
+  "appId": "cn.keheng.coursework",
+  "appName": "课衡",
+  "webDir": "www",
+  "android": { "backgroundColor": "#f4f7f5" }
+}
