@@ -55,6 +55,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-android.ps1
 
 | 交付物 | 路径 |
 |---|---|
+| Word 版作业说明 | [ReadMe.docx](ReadMe.docx)，含 BMAD 交互过程及最终文件结构 |
 | 范围、团队及排期 | [输入记录](docs/intake.md)、[计划](docs/coursework-plan.md) |
 | 产品简报、需求 | [brief](_bmad-output/planning-artifacts/product-brief.md)、[PRD](_bmad-output/planning-artifacts/PRD.md) |
 | 架构及 ADR | [architecture](_bmad-output/planning-artifacts/architecture.md) |
@@ -63,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-android.ps1
 | BMAD 实际用法 | [bmad-usage](docs/bmad-usage.md) |
 | 需求追溯与验证 | [traceability](docs/traceability.md)、[verification](docs/verification.md) |
 | 实验 A / B | [规划深度实验](experiments/A-planning-depth/README.md)、[变更影响分析](experiments/B-change/CR-001-impact.md) |
-| 复盘与演示 | [阶段复盘](docs/retrospective.md)、[10 分钟演示](docs/demo-script.md) |
+| 复盘与演示 | [阶段复盘](retrospective.md)、[10 分钟演示脚本](docs/demo-script.md) |
 | 人工验收与 AI 声明 | [team-review](docs/team-review.md)、[AI-USAGE](docs/AI-USAGE.md) |
 
 ## 提交状态
