@@ -1,6 +1,7 @@
 # 课衡 · 教培课时管理
 
 面向小型教培机构的离线教务账本，配套 BMAD Method 需求、设计、故事、实现和验证材料。课程可用于美术、体育、语言或棋类等培训；无需注册账号和云服务。
+成员：2601027152 刘伟杰，2601020058 林辰昊
 
 ## 快速运行
 
@@ -64,9 +65,29 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-android.ps1
 | BMAD 实际用法 | [bmad-usage](docs/bmad-usage.md) |
 | 需求追溯与验证 | [traceability](docs/traceability.md)、[verification](docs/verification.md) |
 | 实验 A / B | [规划深度实验](experiments/A-planning-depth/README.md)、[变更影响分析](experiments/B-change/CR-001-impact.md) |
-| 复盘与演示 | [阶段复盘](retrospective.md)、[10 分钟演示脚本](docs/demo-script.md) |
+| 复盘与演示 | [阶段复盘](retrospective.md)、演示视频（10 分钟，240 MB，超出 GitHub 单文件上限，随提交邮件单独提供） |
 | 人工验收与 AI 声明 | [team-review](docs/team-review.md)、[AI-USAGE](docs/AI-USAGE.md) |
+
+## 分工说明
+
+以下为计划分工；实际执行记录见 [docs/team-review.md](docs/team-review.md)。AI 不计入团队人数。
+
+| 成员 | 学号 | 计划负责 |
+|---|---|---|
+| 刘伟杰 | 2601027152 | 业务场景与需求输入；手机端备份、恢复与分享实测；材料整理与演示 |
+| 林辰昊 | 2601020058 | 需求评审与边界用例检查；离线与并发验证的核对；演示 |
+| Codex AI（不计入组员） | — | 需求草拟、架构方案、故事拆分、实现、自动测试与文档初稿；提交署名 `Codex AI Assistant` |
+
+## AI 使用声明
+
+本项目在课程允许的前提下使用 Codex 作为 AI 宿主，辅助工具链为 BMAD Method 6.12.1、Node、uv、Playwright、Capacitor。
+
+- AI 参与：需求草拟、架构方案、故事拆分、代码实现、自动测试与材料整理。
+- AI 不是组员，不是独立人类评审；AI 自动提交署名 `Codex AI Assistant`，不冒充两位成员。
+- 人类负责：需求确认、否决或修改建议的判断、手机端验收、演示与答辩；未由本人执行的测试不签名。
+- 精确模型名称以客户端会话显示为准，由成员提交时补录，本仓库不虚构型号或版本号。
+- 完整声明与边界见 [docs/AI-USAGE.md](docs/AI-USAGE.md)。
 
 ## 提交状态
 
-本仓库保留实际工作时间与 AI 辅助记录。两位成员的分工是计划，未完成的人工验收、实验及贡献不写成已完成。当前交付为可运行候选版本；GitHub 发布、人工决策记录补充与最终演示见[提交清单](docs/submission-checklist.md)。
+本仓库保留实际工作时间与 AI 辅助记录。两位成员的分工是计划，未完成的人工验收、实验及贡献不写成已完成。当前为可运行候选版本，已发布到 [GitHub 仓库](https://github.com/mo-lwj/work)；剩余人工验收与决策记录补充见[提交清单](docs/submission-checklist.md)。
