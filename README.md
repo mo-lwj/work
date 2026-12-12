@@ -65,7 +65,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-android.ps1
 | BMAD 实际用法 | [bmad-usage](docs/bmad-usage.md) |
 | 需求追溯与验证 | [traceability](docs/traceability.md)、[verification](docs/verification.md) |
 | 实验 A / B | [规划深度实验](experiments/A-planning-depth/README.md)、[变更影响分析](experiments/B-change/CR-001-impact.md) |
-| 复盘与演示 | [阶段复盘](retrospective.md)、演示视频（10 分钟，240 MB，超出 GitHub 单文件上限，随提交邮件单独提供） |
+| 复盘与演示 | [阶段复盘](retrospective.md)、[演示视频（10 分钟，240 MB）](https://github.com/mo-lwj/work/releases/download/v1.0-submission/default.mp4) |
 | 人工验收与 AI 声明 | [team-review](docs/team-review.md)、[AI-USAGE](docs/AI-USAGE.md) |
 
 ## 分工说明
