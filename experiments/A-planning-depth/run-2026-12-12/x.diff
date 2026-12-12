@@ -1,0 +1,420 @@
+﻿diff --git a/README.md b/README.md
+index 8da12a6..83b8761 100644
+--- a/README.md
++++ b/README.md
+@@ -29,7 +29,7 @@ npm run dev
+ - 金额保存为整数分，课时最小步长为 0.5。旧卡优先消课，未用余额按新卡优先退款。
+ - 学费和老师课酬分开填写，报名批次保存课酬快照；续费修改新标准不会重算历史。
+ - 迁入课程卡仅迁入余额，不虚增当日收款；赠课收款为零。
+-- 学员归档保留历史账目；已完成签到不允许直接修改。本版本不含签到撤销及补课。
++- 学员归档保留历史账目；已完成签到不允许直接修改。本版本不含签到撤销；请假补课须关联已完成原课中的请假记录，同一来源只安排一次，到课签到才扣课。
+ - “流水”是实际收付，“消课金额”是已提供服务对应的学费，“老师课酬”按批次约定计算，三者分别展示。
+ - 退款先显示金额和批次供核对，确认后才记账；确认期间报价改变会拒绝提交。其他页面恢复备份后须刷新旧页面再继续写入。
+ 
+diff --git "a/_bmad-output/implementation-artifacts/4-4-\350\257\267\345\201\207\350\241\245\350\257\276.md" "b/_bmad-output/implementation-artifacts/4-4-\350\257\267\345\201\207\350\241\245\350\257\276.md"
+new file mode 100644
+index 0000000..0a0ac7e
+--- /dev/null
++++ "b/_bmad-output/implementation-artifacts/4-4-\350\257\267\345\201\207\350\241\245\350\257\276.md"
+@@ -0,0 +1,99 @@
++---
++story: "4.4"
++title: 请假补课关联
++status: review
++created: 2026-12-12
++human_acceptance: pending
++---
++
++# Story 4.4: 请假补课关联
++
++作为教务，我要按请假来源安排补课，以便避免同一次请假被重复安排补课，并能核对补课是否实际到课扣课。
++
++AC：仅关联 `completed` 原课程中 `leave` 学员；同一来源仅有一节补课；补课到课才通过原子签到实际扣卡；补课余额不足时整节不提交；原课取消不能成为补课来源；旧数据缺少 `makeupSource` 仍可读取、校验和恢复。FR-16；ADR-001/004；CR-001 方案 B。依赖：S2.3。测试：makeup uniqueness / rollback / legacy compatibility。
++
++## 可执行验收条目（Given / When / Then）
++
++### AC-1 合法来源与建课
++
++- Given 一节状态为 `completed` 的课程，且学员 `s1` 在该课的出勤为 `leave`，
++  When 教务提交 `lesson.makeup`，选择日期和时间，
++  Then 生成一节 `status: scheduled`、只含 `s1` 的补课，`makeupSource` 记录原课 ID 与学员 ID，课程、教师、课时沿用原课快照。
++- Given 上述补课尚未签到，
++  When 创建完成，
++  Then 原课程卡余额不变；只有补课到课签到才扣课。
++- Given 原课仍为 `scheduled`，或学员出勤为 `present`/`late`/`absent`，或原课已 `cancelled`，
++  When 尝试创建补课，
++  Then 命令被拒绝，提示只能为已完成原课中的请假学员安排补课，`revision`、`audit`、账本和课程均不改变。
++
++### AC-2 同一来源唯一（重复与并发）
++
++- Given 来源 `(originalLessonId, studentId)` 已有一节补课（无论该补课是 `scheduled`、`completed` 还是 `cancelled`），
++  When 再次对同一来源提交 `lesson.makeup`，
++  Then 拒绝重复安排，状态不变。
++- Given 两个同源页面同时对同一来源提交 `lesson.makeup`，
++  When 两个 IndexedDB `readwrite` 事务串行执行，
++  Then 恰好一个成功，另一个因来源已被占用而失败；最终只有一节补课和一条对应审计。
++- Given 备份中同一来源出现两节补课，
++  When 恢复或 `validateState` 校验，
++  Then 拒绝该数据，不写入当前账本。
++
++### AC-3 补课到课原子扣课
++
++- Given 已有合法补课且学员余额充足，
++  When 对补课提交整节签到且学员为 `present`（或 `late`），
++  Then 按原课程隔离与 FIFO 扣减对应课程卡，生成一条指向补课的 `consume` 账本记录；请假/缺勤不扣课。
++- Given 补课所需课时超过该课程可用余额，
++  When 提交整节签到，
++  Then 整节拒绝：余额、`revision`、`audit`、账本全部保持原样；不得出现半笔扣课。
++- Given 补课已 `completed`，
++  When 再次签到或取消，
++  Then 沿用既有规则拒绝。
++
++### AC-4 原课取消时的来源处理
++
++- Given 原课已 `completed`，
++  When 尝试 `lesson.cancel`，
++  Then 沿用既有规则拒绝取消已完成课程，已建立的补课来源不会被取消操作悄悄释放。
++- Given 原课在建立补课前已 `cancelled`，
++  When 尝试创建补课，
++  Then 拒绝，已取消原课不能作为补课来源。
++- Given 备份中的补课引用了已取消或不存在的原课，
++  When 恢复或 `validateState` 校验，
++  Then 拒绝该备份；当前数据保持不变。
++
++### AC-5 旧数据兼容
++
++- Given 旧版账本课程没有 `makeupSource` 字段，
++  When 读取、校验、导出备份并恢复，
++  Then 数据等价通过；缺省字段被视为“普通课程”，不要求迁移。
++- Given 旧数据中仅部分课程有 `makeupSource`，
++  When 继续新增普通排课、签到、退款，
++  Then 既有行为不回归。
++
++## 领域与事务设计
++
++- `lesson.makeupSource` 为可选字段：`{ lessonId, studentId }`。普通课程不写该字段；旧数据缺省即普通课程。
++- 补课是一门普通 `lesson`：单学员、沿用原课的 `classId/className/courseId/courseName/teacherId/teacherName/units`，状态从 `scheduled` 开始，因此签到、取消、原子回滚全部复用既有命令，不新增第二套消课逻辑。
++- 新命令 `lesson.makeup` 在克隆状态中一次完成：读取最新状态 → 校验来源（已完成、该学员请假、未超过一次）→ 校验同班同时段冲突 → 追加补课与审计。失败不写回任何部分。
++- 唯一性由领域校验和 IndexedDB 单事务共同保证：领域拒绝重复，事务串行化处理两个标签页的并发提交。
++- `validateState` 新增不变量：`makeupSource` 结构合法、原课存在且 `completed`、该学员在原课为 `leave`、补课只含该学员、同来源最多一节补课；不要求旧课程含该字段。
++- UI 只在 `completed` 课程的 `leave` 记录上显示「安排补课」表单；已占用来源不再显示入口，避免界面诱导非法操作。
++
++## 实施定位
++
++- 领域规则：`src/domain.mjs`（`lesson.makeup` 分支与 `validateState` 不变量）。
++- 事务边界：`src/store.mjs`（既有单 `readwrite` 事务；无新增存储迁移）。
++- 操作界面：`src/app.mjs`（教学页已完成课程的请假记录、动态表单绑定）。
++- 验证：`tests/domain.test.mjs`（来源、重复、回滚、取消、旧数据、备份不变量）与 `tests/browser.spec.mjs`（界面入口、两页并发、真实签到扣课与持久化）。
++
++## 已知限制
++
++- 补课取消后仍占用来源：这是“同一来源只安排一次”的保守解释，防止取消后被反复重建。本版不提供补课改期或冲销，如需改期应在后续需求中设计显式撤销而非删除历史。
++- 补课沿用原课的课程、教师和课时，不允许在补课时改价或换课；避免出现无法解释的跨课程扣课。
++- 补课必须避开同班同日期同时段已有未取消课程；若要与既有班课合并上课，需要后续单独设计“插班”语义。
++- 没有跨设备并发；并发范围仍是同浏览器同源标签页。
++
++## 验收记录
++
++自动测试与技术实现进入 review；组员人工验收仍为 pending。未发生的验收不填写为 done。
+\ No newline at end of file
+diff --git a/_bmad-output/implementation-artifacts/sprint-status.yaml b/_bmad-output/implementation-artifacts/sprint-status.yaml
+index 0ef6db3..89495f5 100644
+--- a/_bmad-output/implementation-artifacts/sprint-status.yaml
++++ b/_bmad-output/implementation-artifacts/sprint-status.yaml
+@@ -29,7 +29,7 @@
+ # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+ # - Retrospective appends its action items to action_items; the status view surfaces open ones
+ generated: 11-18-2026 18:04
+-last_updated: 11-18-2026 18:36
++last_updated: 12-12-2026 21:45
+ project: 课衡教培管理
+ project_key: NOKEY
+ tracking_system: file-system
+@@ -60,5 +60,5 @@ development_status:
+   4-1-家长报告: review
+   4-2-备份恢复与离线: review
+   4-3-机构设置与审计: review
+-  4-4-请假补课-变更练习-初始-backlog: backlog
++  4-4-请假补课-变更练习: review
+   epic-4-retrospective: optional
+diff --git a/_bmad-output/planning-artifacts/PRD.md b/_bmad-output/planning-artifacts/PRD.md
+index 51d4ffa..690991f 100644
+--- a/_bmad-output/planning-artifacts/PRD.md
++++ b/_bmad-output/planning-artifacts/PRD.md
+@@ -31,7 +31,7 @@ workflow: bmad-prd / fast-path
+ | FR-13 | 单人家长报告 | 仅该学员的已到课明细、各课程余额、生成时间；图片分享不含电话和收费/课酬 |
+ | FR-14 | 备份恢复 | 导出 JSON，校验版本、结构、关联和余额；失败保留原数据；导入前确认 |
+ | FR-15 | 机构信息、假期与操作记录 | 可改机构名；按日期设假期；所有资金/课时变动留追加明细 |
+-| FR-16 | 请假补课（自选变更 CR-001） | 补课关联已完成课中的请假记录，同一来源只安排一次；尚未实现前标为 backlog |
++| FR-16 | 请假补课（自选变更 CR-001） | 补课关联已完成课中的请假记录，同一来源只安排一次；补课到课才原子扣课；已实现待人工验收 |
+ 
+ ## 精确业务口径
+ 
+@@ -58,4 +58,4 @@ workflow: bmad-prd / fast-path
+ 
+ ## 范围与状态
+ 
+-产品简报列出的范围外功能不进入故事；FR-16 为后续自选变更练习。当前文档为 AI 草拟、待组员评审；不能因为文件存在就认为需求已由老师或两位组员批准。
++产品简报列出的范围外功能不进入故事；FR-16 为自选变更练习，已按 CR-001 方案 B 实现并等待验收。当前文档为 AI 草拟、待组员评审；不能因为文件存在就认为需求已由老师或两位组员批准。
+diff --git a/_bmad-output/planning-artifacts/epics.md b/_bmad-output/planning-artifacts/epics.md
+index 3d30618..7a92eb2 100644
+--- a/_bmad-output/planning-artifacts/epics.md
++++ b/_bmad-output/planning-artifacts/epics.md
+@@ -72,6 +72,6 @@ AC：有效备份恢复等价；篡改和未知版本拒绝；刷新后保留；
+ 作为负责人，我要设置机构名称和查看操作记录，以便解释账本变更。
+ AC：名称可改；资金和课时命令留记录；查询不更改 revision。FR-15；ADR-001。依赖：E1。测试：settings/audit。
+ 
+-### Story 4.4: 请假补课（变更练习，初始 backlog）
++### Story 4.4: 请假补课（变更练习）
+ 作为教务，我要按请假来源安排补课，以便避免同一次请假多次补课。
+-AC：仅关联 completed 原课程中 leave 学员；同来源仅有一节补课；补课到课才实际扣卡。FR-16；ADR-004；需先产出 CR-001 影响分析。依赖：S2.3。测试：makeup uniqueness。
++AC：仅关联 completed 原课程中 leave 学员；同来源仅有一节补课；补课到课才实际扣卡；余额不足整节回滚；已取消原课不能作为来源；旧数据无 makeupSource 兼容。FR-16；ADR-004；CR-001 方案 B。依赖：S2.3。测试：makeup uniqueness/rollback/legacy。状态：已实现待验收。
+diff --git a/docs/evidence/browser-fr16.log b/docs/evidence/browser-fr16.log
+new file mode 100644
+index 0000000..b58f489
+Binary files /dev/null and b/docs/evidence/browser-fr16.log differ
+diff --git a/docs/evidence/domain-fr16.log b/docs/evidence/domain-fr16.log
+new file mode 100644
+index 0000000..67205a6
+Binary files /dev/null and b/docs/evidence/domain-fr16.log differ
+diff --git a/docs/submission-checklist.md b/docs/submission-checklist.md
+index 782f2b0..871b68a 100644
+--- a/docs/submission-checklist.md
++++ b/docs/submission-checklist.md
+@@ -6,7 +6,7 @@
+ 
+ ## 已整理的内容
+ 
+-- 产品简报、PRD、7条ADR、4个Epic与16个故事（其中补课变更为backlog）。
++- 产品简报、PRD、7条ADR、4个Epic与16个故事（其中补课变更已实现，待人工验收）。
+ - 项目约定、需求追溯、独立源码与自动测试、运行及Android构建入口。
+ - 决策日志、阶段复盘、10分钟演示脚本、实验输入与共同评审标准。
+ - 实际AI实施与评审过程记录。技术结果见verification.md；不要只看清单打勾。
+@@ -15,7 +15,7 @@
+ 
+ 1. 两人审阅业务规则，对不合理之处作出真实判断，写明理由及代码/测试变化。decision-log.md 已按五要素（触发/建议/判断/结果/验证）重写，2026-12-11 复核后计入人类否决或修改 **8 条**（D-001–D-004、D-011、D-012、D-013、D-015），其余 7 条为复核同意，已满足讲义「≥5 条」要求。两位成员需在文末「复核记录」确认这四条「修改」确系本人判断；如有不符，改回该条判断即可，不要保留没发生过的表态。
+ 2. 实验A：在同一操作者、模型、宿主和日期条件下分别运行X/Y独立会话，保留原始证据和耗时，再依据共同标准比较；目前只有准备材料。
+-3. 实验B：确认本学期不下发变更时如何评分；CR-001是自选影响分析提案，尚未实现，不能写成教师已接受或变更已落地。
++3. 实验B：确认本学期不下发变更时如何评分；CR-001是自选影响分析提案，现已按方案B实现并通过自动测试，但尚未经教师接受或组员人工验收，不能写成教师已接受。
+ 4. 用荣耀手机安装APK，核验输入、状态栏、备份恢复及报告分享。执行结果由实际操作者记录，不能把浏览器测试算作手机验收。
+ 5. 两名成员分别作真实的审阅、测试或文档改进，并使用自己的Git账号提交。角色计划不能替代贡献。
+ 6. 录制演示视频。上传仓库时设置为 **Public**，确认退出登录后仍可打开仓库和 ReadMe.docx，再按上述格式发送链接。
+diff --git a/docs/traceability.md b/docs/traceability.md
+index 0f05ecd..a1a5aa1 100644
+--- a/docs/traceability.md
++++ b/docs/traceability.md
+@@ -19,7 +19,7 @@
+ | FR-13 | S4.1 | ADR-005/006 | studentReport、report PNG | 只含单人，无电话/价格 |
+ | FR-14 | S4.2 | ADR-001/007 | exportBackup、import事务与独立恢复元数据 | 实际导出字节恢复、损坏拒绝、恢复代际防旧表单 |
+ | FR-15 | S4.3/S2.2 | ADR-001 | settings/holiday/audit | 查询只读、设置及假期 |
+-| FR-16 | S4.4（backlog） | ADR-004扩展候选 | 尚未进入实现范围 | CR-001提案，不冒称已验证 |
++| FR-16 | S4.4 | ADR-001/004 | lesson.makeup、makeupSource、validateState | 合法来源、同源唯一/并发、补课余额回滚、取消源拒绝、旧数据兼容 |
+ | NFR-01 | S2.4 | ADR-001/004 | IndexedDB readwrite | Playwright并发两页 |
+ | NFR-02 | S4.2 | ADR-006 | 本地资源及持久化 | Playwright离线重载 |
+ | NFR-03 | S3.3 | ADR-006 | 只读汇总 | 1000学员/10000记录测量 |
+diff --git a/docs/verification.md b/docs/verification.md
+index 307c5a6..acf1be8 100644
+--- a/docs/verification.md
++++ b/docs/verification.md
+@@ -45,6 +45,19 @@ Windows 11（系统版本10.0.26200）、Intel i7-12700H；Node 22.23.4、Playwr
+ 
+ 首两次评审输入已原样归档为 `docs/evidence/review-round1.zip` 和 `review-round2.zip`。最终日志及源码摘要已保存，截图实际查看过；故事保留review，等待两位成员验收。
+ 
++## FR-16 变更复验（2026-12-12）
++
++以上第一轮与最终表是 2026-11-18 版本的历史记录，不包含 FR-16。本次在 Node 24.19.0、Playwright 1.58.2 下重新执行；浏览器用本机 Edge 158（Playwright `channel=msedge`）替代 Chromium 145，因为本次未重新下载 Chromium，所以只声称 Edge 结果，不声称 Chromium 复验。`npm ci` 成功。
++
++| 检查 | 本次结果 | 证据 |
++|---|---|---|
++| 领域测试 | 25/25通过，0失败/跳过（18条原有+7条FR-16） | evidence/domain-fr16.log |
++| 浏览器测试 | 21/21通过，0失败/跳过（19条原有+2条FR-16） | evidence/browser-fr16.log |
++| 文档结构追溯 | 通过，16需求→16故事→实现符号，7 ADR | npm run check:docs 输出 |
++| 网页构建 | 本次未重新构建；复用既有离线入口 | 不作为FR-16验证 |
++
++FR-16覆盖：合法来源（completed+leave）、同源唯一与两页并发、补课到课原子扣课、余额不足整节回滚、已完成原课不可取消及取消源备份拒绝、无 `makeupSource` 旧数据校验/恢复。实现位置见故事卡 [4-4-请假补课.md](../_bmad-output/implementation-artifacts/4-4-请假补课.md)。本轮没有重新打 APK，所以上文 `dist/keheng-debug.apk` 仍是 FR-16 之前的历史包，不能当作包含本变更的手机构建。人工手机验收和组员评审仍未执行。
++
+ ## 人工检查范围
+ 
+ - 当前 adb 无连接设备，没有声称在荣耀手机运行或成功发微信。
+diff --git a/scripts/check-docs.mjs b/scripts/check-docs.mjs
+index 4d8a32a..b81746c 100644
+--- a/scripts/check-docs.mjs
++++ b/scripts/check-docs.mjs
+@@ -3,10 +3,10 @@ import path from 'node:path';
+ import {root} from './build.mjs';
+ const files=['project-context.md','_bmad-output/planning-artifacts/PRD.md','_bmad-output/planning-artifacts/architecture.md','_bmad-output/planning-artifacts/epics.md','_bmad-output/implementation-artifacts/spec-offline-ledger.md'];
+ const content=await Promise.all(files.map(file=>readFile(path.join(root,file),'utf8')));
+-const mappings=[['FR-01','S1.1','student.save'],['FR-02','S1.2','teacher.save'],['FR-03','S1.3','package.add'],['FR-04','S2.1','class.save'],['FR-05','S2.2',"case 'schedule'"],['FR-06','S2.3','lesson.complete'],['FR-07','S2.4','teacherRateCents'],['FR-08','S3.1',"case 'refund'"],['FR-09','S1.4','package.extend'],['FR-10','S3.2','product.sell'],['FR-11','S3.3','function summarize'],['FR-12','S3.4','function reminders'],['FR-13','S4.1','function studentReport'],['FR-14','S4.2',"case 'restore'"],['FR-15','S4.3','settings.save']];
++const mappings=[['FR-01','S1.1','student.save'],['FR-02','S1.2','teacher.save'],['FR-03','S1.3','package.add'],['FR-04','S2.1','class.save'],['FR-05','S2.2',"case 'schedule'"],['FR-06','S2.3','lesson.complete'],['FR-07','S2.4','teacherRateCents'],['FR-08','S3.1',"case 'refund'"],['FR-09','S1.4','package.extend'],['FR-10','S3.2','product.sell'],['FR-11','S3.3','function summarize'],['FR-12','S3.4','function reminders'],['FR-13','S4.1','function studentReport'],['FR-14','S4.2',"case 'restore'"],['FR-15','S4.3','settings.save'],['FR-16','S4.4',"case 'lesson.makeup'"]];
+ const domain=await readFile(path.join(root,'src/domain.mjs'),'utf8');
+ for(const [fr,story,symbol] of mappings){if(!content[1].includes(fr)||!content[3].includes(`### Story ${story.slice(1)}:`)||!domain.includes(symbol==="case 'restore'"?"command.type==='restore'":symbol))throw new Error(`Traceability missing: ${fr} → ${story} → ${symbol}`);}
+ for(let i=1;i<=7;i++)if(!content[2].includes(`ADR-${String(i).padStart(3,'0')}`))throw new Error('ADR missing');
+ for(const file of ['tests/domain.test.mjs','tests/browser.spec.mjs','src/store.mjs','src/report.mjs'])await readFile(path.join(root,file));
+-if(!content[1].includes('FR-16')||!content[3].includes('backlog'))throw new Error('Deferred makeup scope missing');
+-console.log('15 requirements → 15 stories → implementation symbols; 7 ADRs; unit/browser test files present. FR-16 remains backlog. This is a structural check, not human acceptance.');
++if(!content[1].includes('FR-16')||!content[3].includes('已实现待验收'))throw new Error('FR-16 implementation status missing');
++console.log('16 requirements → 16 stories → implementation symbols; 7 ADRs; unit/browser test files present. FR-16 implemented, pending human acceptance. This is a structural check, not human acceptance.');
+diff --git a/src/app.mjs b/src/app.mjs
+index 897682e..3932475 100644
+--- a/src/app.mjs
++++ b/src/app.mjs
+@@ -37,7 +37,7 @@ function teaching(){
+  const classes=panel('新建 / 编辑班级',form('class-form',label('编辑已有班（可选）',`<select name="id"><option value="">新建班级</option>${options(state.classes)}</select>`)+field('班级名称','name')+label('课程',select('courseId',state.courses))+label('老师',select('teacherId',state.teachers))+label('学员（Ctrl 多选）',select('studentIds',state.students.filter(s=>!s.archived),'multiple required'))));
+  const schedule=panel('单次 / 按周排课',form('schedule-form',label('班级',select('classId',state.classes))+field('起始日期','start','date',today())+field('结束日期（单次同起始日）','end','date',today())+label('星期（Ctrl 多选）',select('weekdays',[{id:'1',name:'周一'},{id:'2',name:'周二'},{id:'3',name:'周三'},{id:'4',name:'周四'},{id:'5',name:'周五'},{id:'6',name:'周六'},{id:'0',name:'周日'}],'multiple required'))+field('时间','time','time','10:00')+field('每节课时','lessons','number','1','required min="0.5" step="0.5"'),'生成排课')+'<p class="muted">自动跳过假期和相同班级时段。排课不占余额；签到按上课日判断有效期。</p>');
+  return `<div class="grid">${classes}${schedule}</div>`+panel('班级一览',table(['班级','课程 / 教师','学员'],state.classes.map(c=>[esc(c.name),`${esc(lookup('courses',c.courseId))} / ${esc(lookup('teachers',c.teacherId))}`,c.studentIds.map(id=>esc(lookup('students',id))).join('、')])))+
+- panel('课程签到',state.lessons.length?state.lessons.slice().sort((a,b)=>b.date.localeCompare(a.date)||a.time.localeCompare(b.time)).map(l=>`<div class="lesson"><h3>${l.date} ${l.time} · ${esc(l.className)} · ${esc(l.courseName)} / ${esc(l.teacherName)} · ${units(l.units)} 课时 ${l.status==='completed'?'<span class="badge">已完成</span>':l.status==='cancelled'?'<span class="badge">已取消</span>':''}</h3>${l.status==='cancelled'?l.studentIds.map(id=>esc(l.studentNames[id])).join(' / '):l.status==='completed'?l.studentIds.map(id=>`${esc(l.studentNames[id])}：${esc(({present:'到课',late:'迟到（到课）',leave:'请假',absent:'缺勤'})[l.attendance[id]])}`).join(' / '):`<form data-complete="${esc(l.id)}">${l.studentIds.map(id=>label(l.studentNames[id],`<select name="${esc(id)}" required><option value="" selected disabled>请选择出勤</option><option value="present">到课</option><option value="late">迟到（按到课）</option><option value="leave">请假</option><option value="absent">缺勤</option></select>`)).join('')}<button>完成整节签到</button></form><button class="secondary" data-cancel="${esc(l.id)}">取消未完成排课</button>`}</div>`).join(''):'<p class="empty">暂无排课，请先创建班级</p>');
++ panel('课程签到',state.lessons.length?state.lessons.slice().sort((a,b)=>b.date.localeCompare(a.date)||a.time.localeCompare(b.time)).map(l=>`<div class="lesson"><h3>${l.date} ${l.time} · ${esc(l.className)} · ${esc(l.courseName)} / ${esc(l.teacherName)} · ${units(l.units)} 课时 ${l.makeupSource?'<span class="badge">补课</span>':''} ${l.status==='completed'?'<span class="badge">已完成</span>':l.status==='cancelled'?'<span class="badge">已取消</span>':''}</h3>${l.status==='cancelled'?l.studentIds.map(id=>esc(l.studentNames[id])).join(' / '):l.status==='completed'?l.studentIds.map(id=>{const used=state.lessons.some(x=>x.makeupSource?.lessonId===l.id&&x.makeupSource?.studentId===id),form=used?'':`<form class="makeup-form" data-makeup="${esc(l.id)}" data-student="${esc(id)}"><input aria-label="补课日期" name="date" type="date" value="${today()}" required><input aria-label="补课时间" name="time" type="time" value="${esc(l.time)}" required><button class="secondary">安排补课</button></form>`;return `${esc(l.studentNames[id])}：${esc(({present:'到课',late:'迟到（到课）',leave:'请假',absent:'缺勤'})[l.attendance[id]])}${l.attendance[id]==='leave'?(used?' <small>已安排补课</small>':form):''}`;}).join(' / '):`<form data-complete="${esc(l.id)}">${l.studentIds.map(id=>label(l.studentNames[id],`<select name="${esc(id)}" required><option value="" selected disabled>请选择出勤</option><option value="present">到课</option><option value="late">迟到（按到课）</option><option value="leave">请假</option><option value="absent">缺勤</option></select>`)).join('')}<button>完成整节签到</button></form><button class="secondary" data-cancel="${esc(l.id)}">取消未完成排课</button>`}</div>`).join(''):'<p class="empty">暂无排课，请先创建班级</p>');
+ }
+ function finance(){
+  const summary=summarize(state,period.start,period.end,period.teacherId);
+@@ -51,7 +51,7 @@ function settings(){return `<div class="grid">${panel('课程资料',form('cours
+  panel('备份与恢复','<p class="muted">备份含本机全部资料，请妥善保管。恢复会替换当前账本，先校验再在一个事务中替换。Android 导出后请在系统分享面板选择“保存到文件”或文件管理器并指定保存位置。</p><div class="actions"><button id="backup">导出 JSON 备份</button></div>'+form('restore-form',label('备份文件',input('file','file','','required accept="application/json,.json"'))+`<label class="check-row"><input name="confirmed" type="checkbox" required>我确认用备份替换当前本机数据</label>`,'校验并恢复'))+
+  panel('演示数据','<p class="muted">仅可在空账本显式初始化。全部为虚构资料。</p><button id="demo" class="secondary">初始化虚构演示</button>')+
+  panel('恢复事件（独立于业务备份）',table(['代际','时间','恢复来源'],recoveryEvents.map(e=>[e.generation,esc(new Date(e.at).toLocaleString('zh-CN')),esc(e.source)])))+
+- panel('操作审计',table(['版本','时间','命令 / 详情'],state.audit.slice().reverse().map(a=>[a.revision,esc(new Date(a.at).toLocaleString('zh-CN')),`${esc(a.type)}<details><summary>查看操作详情</summary><pre>${esc(JSON.stringify(a.details,null,2))}</pre></details>`])))+'<p class="muted">本版暂不支持请假补课、完成课修改或跨设备同步。</p>';}
++ panel('操作审计',table(['版本','时间','命令 / 详情'],state.audit.slice().reverse().map(a=>[a.revision,esc(new Date(a.at).toLocaleString('zh-CN')),`${esc(a.type)}<details><summary>查看操作详情</summary><pre>${esc(JSON.stringify(a.details,null,2))}</pre></details>`])))+'<p class="muted">本版暂不支持完成课修改或跨设备同步。</p>';}
+ 
+ function bindView(){
+  bind('student-form',async d=>{await dispatch({type:'student.save',id:editing||undefined,...d});editing='';render();});
+@@ -67,6 +67,7 @@ function bindView(){
+  bind('class-form',(d,f)=>dispatch({type:'class.save',...d,id:d.id||undefined,studentIds:[...f.elements.studentIds.selectedOptions].map(o=>o.value)}));
+  bind('schedule-form',(d,f)=>dispatch({type:'schedule',...d,units:parseUnits(d.lessons),weekdays:[...f.elements.weekdays.selectedOptions].map(o=>Number(o.value))}));
+  document.querySelectorAll('[data-cancel]').forEach(b=>b.onclick=()=>act(()=>dispatch({type:'lesson.cancel',lessonId:b.dataset.cancel})));
++ document.querySelectorAll('[data-makeup]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));act(async()=>{await dispatch({type:'lesson.makeup',sourceLessonId:f.dataset.makeup,studentId:f.dataset.student,date:d.date,time:d.time});notice('补课已安排，到课签到后才扣课');});});
+  document.querySelectorAll('[data-complete]').forEach(f=>f.onsubmit=e=>{e.preventDefault();act(()=>dispatch({type:'lesson.complete',lessonId:f.dataset.complete,attendance:Object.fromEntries(new FormData(f))}));});
+  bind('period-form',d=>{summarize(state,d.start,d.end,d.teacherId);period=d;render();});
+  bind('refund-form',async d=>{
+diff --git a/src/domain.mjs b/src/domain.mjs
+index 202a214..3abe08d 100644
+--- a/src/domain.mjs
++++ b/src/domain.mjs
+@@ -96,6 +96,16 @@ export function executeCommand(source, command) {
+       } break;
+     }
+     case 'lesson.cancel': {row=find(s,'lessons',c.lessonId);check(row.status==='scheduled','只能取消未完成排课；已完成或取消课程不可取消');row.status='cancelled';break;}
++    case 'lesson.makeup': {
++      const source=find(s,'lessons',c.sourceLessonId),studentId=c.studentId;
++      check(source.status==='completed'&&source.studentIds.includes(studentId)&&source.attendance?.[studentId]==='leave','只能为已完成原课中的请假学员安排补课');
++      check(!s.lessons.some(l=>l.makeupSource?.lessonId===source.id&&l.makeupSource?.studentId===studentId),'该请假记录已安排过补课，不能重复安排');
++      const day=date(c.date);check(/^([01]\d|2[0-3]):[0-5]\d$/.test(c.time),'时间无效');const units=c.units===undefined?source.units:c.units;integer(units,true);
++      check(!s.lessons.some(l=>l.status!=='cancelled'&&l.classId===source.classId&&l.date===day&&l.time===c.time),'该班级在同一时段已有未取消课程');
++      const student=find(s,'students',studentId);
++      row={id:next(s,'lesson'),classId:source.classId,className:source.className,courseId:source.courseId,courseName:source.courseName,teacherId:source.teacherId,teacherName:source.teacherName,studentIds:[studentId],studentNames:{[studentId]:student.name},date:day,time:c.time,units,status:'scheduled',attendance:{},makeupSource:{lessonId:source.id,studentId}};
++      details.makeupSource={...row.makeupSource};s.lessons.push(row);break;
++    }
+     case 'lesson.complete': {
+       row=find(s,'lessons',c.lessonId); check(row.status==='scheduled','课程已完成或取消，不能签到'); check(c.attendance&&Object.keys(c.attendance).length===row.studentIds.length,'请为每位学员选择出勤');
+       for(const studentId of row.studentIds) {
+@@ -149,7 +159,23 @@ export function validateState(s) {
+   }
+   s.packages.forEach(p=>{const b=balances.get(p.id);check(b.purchases===1&&b.units===p.remainingUnits&&b.cents===p.remainingCents,'课程卡余额与账本不一致');});
+   check(new Set(s.lessons.filter(l=>l.status!=='cancelled').map(l=>`${l.classId}|${l.date}|${l.time}`)).size===s.lessons.filter(l=>l.status!=='cancelled').length,'排课重复');
+-  s.lessons.forEach(l=>{find(s,'classes',l.classId);find(s,'courses',l.courseId);find(s,'teachers',l.teacherId);members(l.studentIds);text(l.className);text(l.courseName);text(l.teacherName);check(l.studentNames&&Object.keys(l.studentNames).length===l.studentIds.length,'排课名单快照无效');l.studentIds.forEach(id=>text(l.studentNames[id]));date(l.date);integer(l.units,true);check(/^([01]\d|2[0-3]):[0-5]\d$/.test(l.time)&&['scheduled','completed','cancelled'].includes(l.status)&&l.attendance&&typeof l.attendance==='object','课程结构无效');if(l.status==='completed'){check(Object.keys(l.attendance).length===l.studentIds.length,'出勤记录缺失');l.studentIds.forEach(id=>{check(['present','late','leave','absent'].includes(l.attendance[id]),'出勤无效');check(consumption.has(l.id+':'+id)===['present','late'].includes(l.attendance[id]),'出勤与消课不一致');});}else check(Object.keys(l.attendance).length===0,'未完成课不能含签到');});
++  const makeupSources=new Set();
++  s.lessons.forEach(l=>{
++    find(s,'classes',l.classId);find(s,'courses',l.courseId);find(s,'teachers',l.teacherId);members(l.studentIds);text(l.className);text(l.courseName);text(l.teacherName);check(l.studentNames&&Object.keys(l.studentNames).length===l.studentIds.length,'排课名单快照无效');l.studentIds.forEach(id=>text(l.studentNames[id]));date(l.date);integer(l.units,true);check(/^([01]\d|2[0-3]):[0-5]\d$/.test(l.time)&&['scheduled','completed','cancelled'].includes(l.status)&&l.attendance&&typeof l.attendance==='object','课程结构无效');
++    if(l.makeupSource!==undefined) {
++      const m=l.makeupSource;
++      check(m&&typeof m==='object'&&typeof m.lessonId==='string'&&typeof m.studentId==='string','补课来源结构无效');
++      const source=find(s,'lessons',m.lessonId);
++      check(source.id!==l.id,'补课不能以自身为来源');
++      check(source.status==='completed'&&source.studentIds.includes(m.studentId)&&source.attendance?.[m.studentId]==='leave','补课来源必须是已完成原课中的请假记录');
++      check(l.studentIds.length===1&&l.studentIds[0]===m.studentId,'补课必须只包含来源学员');
++      check(l.courseId===source.courseId,'补课课程必须与原课一致');
++      const key=m.lessonId+':'+m.studentId;
++      check(!makeupSources.has(key),'同一请假来源不能重复安排补课');
++      makeupSources.add(key);
++    }
++    if(l.status==='completed'){check(Object.keys(l.attendance).length===l.studentIds.length,'出勤记录缺失');l.studentIds.forEach(id=>{check(['present','late','leave','absent'].includes(l.attendance[id]),'出勤无效');check(consumption.has(l.id+':'+id)===['present','late'].includes(l.attendance[id]),'出勤与消课不一致');});}else check(Object.keys(l.attendance).length===0,'未完成课不能含签到');
++  });
+   check(s.audit.length===s.revision,'审计版本不一致'); s.audit.forEach((a,i)=>check(a.revision===i+1&&typeof a.type==='string'&&a.details?.type===a.type&&typeof a.at==='string'&&!Number.isNaN(Date.parse(a.at)),'审计记录无效'));
+   return true;
+ }
+diff --git a/tests/browser.spec.mjs b/tests/browser.spec.mjs
+index 45ef7dd..d864598 100644
+--- a/tests/browser.spec.mjs
++++ b/tests/browser.spec.mjs
+@@ -71,6 +71,23 @@ test('真实建班与按周表单：两学员、多星期、半课时和假期',
+ test('两页同时初始化演示仅一次成功',async({page,context})=>{await ready(page);const other=await context.newPage();await ready(other);const init=p=>p.evaluate(async()=>{const {openStore}=await import('/src/store.mjs');const s=await openStore();try{await s.dispatch({type:'demo.initialize',date:'2026-11-18'});return true;}catch{return false;}finally{s.close();}});expect((await Promise.all([init(page),init(other)])).filter(Boolean)).toHaveLength(1);const state=await read(page);expect(state.packages).toHaveLength(1);expect(state.ledger.filter(r=>r.type==='purchase')).toHaveLength(1);});
+ test('超过50MB的合法空白填充备份仍可校验恢复',async({page},info)=>{await ready(page);const backup=await page.evaluate(async()=>{const {openStore}=await import('/src/store.mjs');const s=await openStore();const b=await s.backup();s.close();return b;});const file=info.outputPath('large.json');await writeFile(file,JSON.stringify(backup)+' '.repeat(50_000_001));await page.goto('/#settings');await page.locator('#restore-form input[type=file]').setInputFiles(file);await page.locator('#restore-form input[type=checkbox]').check();await page.locator('#restore-form button').click();await expect(page.locator('#notice')).toHaveText('已保存到本机账本');expect(await read(page)).toEqual(backup.state);});
+ test('资源缓存状态区分失败与原生就绪',async({page})=>{await page.addInitScript(()=>{navigator.serviceWorker.register=async()=>{throw Error('unavailable');};});await page.goto('/');await expect(page.locator('#connection')).toContainText('缓存失败');await expect(page.locator('#notice')).toHaveText('');await page.addInitScript(()=>{window.Capacitor={isNativePlatform:()=>true};});await page.reload();await expect(page.locator('#connection')).toContainText('原生本地资源就绪');});
++test('FR-16 请假记录安排补课：入口仅合法来源、到课才扣课且持久化',async({page})=>{
++ await ready(page);const lessonId=await setup(page);await page.locator('#refresh-data').click();await expect(page.locator('#notice')).toHaveText('已加载最新账本');await page.goto('/#teaching');
++ await page.locator('[data-complete] select').selectOption('leave');await page.getByRole('button',{name:'完成整节签到'}).click();await expect(page.getByText('已完成',{exact:true})).toBeVisible();
++ await expect(page.locator('[data-makeup]')).toHaveCount(1);const form=page.locator('[data-makeup]');await form.locator('[name=date]').fill('2026-11-19');await form.locator('[name=time]').fill('10:00');await form.getByRole('button',{name:'安排补课'}).click();
++ await expect(page.locator('#notice')).toContainText('补课已安排');await expect(page.locator('[data-makeup]')).toHaveCount(0);await expect(page.getByText('已安排补课',{exact:true})).toBeVisible();
++ let state=await read(page);expect(state.lessons).toHaveLength(2);const created=state.lessons.find(l=>l.makeupSource);expect(created).toMatchObject({status:'scheduled',studentIds:['s1'],makeupSource:{lessonId,studentId:'s1'}});expect(state.packages[0].remainingUnits).toBe(6);
++ await page.locator('[data-complete] select').selectOption('present');await page.getByRole('button',{name:'完成整节签到'}).click();await expect(page.locator('.badge').filter({hasText:'已完成'})).toHaveCount(2);
++ state=await read(page);expect(state.packages[0].remainingUnits).toBe(4);expect(state.ledger.at(-1)).toMatchObject({type:'consume',lessonId:created.id,units:2,valueCents:3333});
++ await page.reload();await expect(page.getByText('补课',{exact:true})).toBeVisible();expect((await read(page)).packages[0].remainingUnits).toBe(4);
++});
++test('FR-16 两页并发安排同一请假，仅一节补课成功',async({page,context})=>{
++ await ready(page);const lessonId=await setup(page);await page.evaluate(async lessonId=>{const {openStore}=await import('/src/store.mjs');const s=await openStore();await s.dispatch({type:'lesson.complete',lessonId,attendance:{s1:'leave'}});s.close();},lessonId);
++ const other=await context.newPage();await ready(other);
++ const create=(target,date)=>target.evaluate(async({lessonId,date})=>{const {openStore}=await import('/src/store.mjs');const s=await openStore();try{await s.dispatch({type:'lesson.makeup',sourceLessonId:lessonId,studentId:'s1',date,time:'10:00'});return 'success';}catch(e){return e.message;}finally{s.close();}},{lessonId,date});
++ const results=await Promise.all([create(page,'2026-11-19'),create(other,'2026-11-20')]);expect(results.filter(x=>x==='success')).toHaveLength(1);expect(results.find(x=>x!=='success')).toContain('重复');
++ const state=await read(page);expect(state.lessons.filter(l=>l.makeupSource)).toHaveLength(1);expect(state.packages[0].remainingUnits).toBe(6);
++});
+ test('异步报告切换学员及恢复使旧结果失效，分享匹配当前预览',async({page})=>{
+  await ready(page);await setup(page,{second:true});await page.locator('#refresh-data').click();await expect(page.locator('#notice')).toHaveText('已加载最新账本');await page.evaluate(()=>{const original=HTMLCanvasElement.prototype.toBlob;window.reportCalls=0;window.revoked=[];const revoke=URL.revokeObjectURL;URL.revokeObjectURL=url=>{window.revoked.push(url);revoke(url);};HTMLCanvasElement.prototype.toBlob=function(callback,...args){const call=++window.reportCalls;original.call(this,blob=>setTimeout(()=>{callback(blob);if(call===1)window.firstReportDone=true;},call===1?600:0),...args);};navigator.canShare=()=>true;navigator.share=async({files})=>{window.sharedBytes=await Promise.all(files.map(async f=>[...new Uint8Array(await f.arrayBuffer())]));};});await page.goto('/#reports');await page.locator('#report-form button').click();await page.locator('#report-form [name=studentId]').selectOption('s2');await expect(page.locator('#report-preview img')).toHaveCount(0);await page.locator('#report-form button').click();await expect(page.locator('#report-preview img')).toHaveAttribute('alt','秘密小星学习报告');const url=await page.locator('#report-preview img').getAttribute('src');await expect.poll(()=>page.evaluate(()=>window.firstReportDone)).toBe(true);await expect(page.locator('#report-preview img')).toHaveAttribute('src',url);expect(await page.evaluate(()=>window.revoked.length)).toBeGreaterThan(0);await page.locator('#share-report').click();await expect.poll(()=>page.evaluate(()=>window.sharedBytes?.length)).toBe(1);expect(await page.evaluate(async url=>[...new Uint8Array(await(await fetch(url)).arrayBuffer())],url)).toEqual(await page.evaluate(()=>window.sharedBytes[0]));
+  await page.evaluate(()=>{const original=HTMLCanvasElement.prototype.toBlob;HTMLCanvasElement.prototype.toBlob=function(callback,...args){original.call(this,blob=>setTimeout(()=>callback(blob),600),...args);};});await page.locator('#report-form button').click();await page.evaluate(async()=>{const {openStore}=await import('/src/store.mjs');const s=await openStore();await s.dispatch({type:'restore',backup:await s.backup(),confirmed:true});s.close();});await expect(page.locator('#updates')).toBeVisible();await expect(page.locator('#report-preview img')).toHaveCount(0);await expect(page.locator('#share-report')).toHaveCount(0);await page.waitForTimeout(800);await expect(page.locator('#report-preview img')).toHaveCount(0);
+diff --git a/tests/domain.test.mjs b/tests/domain.test.mjs
+index c3f1124..a38f462 100644
+--- a/tests/domain.test.mjs
++++ b/tests/domain.test.mjs
+@@ -17,6 +17,7 @@ function fixture(two = false) {
+ const card = (extra={}) => ({type:'package.add',studentId:'s1',courseId:'c1',units:6,cents:10000,teacherRateCents:2000,date:'2026-11-01',expiry:'2026-12-31',...extra});
+ const schedule = (extra={}) => ({type:'schedule',classId:'cl1',start:'2026-11-18',end:'2026-11-18',weekdays:[3],time:'10:00',units:2,...extra});
+ const complete = (f,attendance={s1:'present'}) => f.run({type:'lesson.complete',lessonId:f.state.lessons.at(-1).id,attendance});
++const makeup = (sourceLessonId, extra={}) => ({type:'lesson.makeup',sourceLessonId,studentId:'s1',date:'2026-11-19',time:'10:00',...extra});
+ 
+ test('FIFO 批次保留收费与课酬快照，课程隔离',()=>{
+  const f=fixture(); f.run(card({units:1,cents:1000,teacherRateCents:1000})); f.run(card({units:4,cents:8000,teacherRateCents:3000})); f.run(card({courseId:'c2'})); f.run(schedule()); complete(f);
+@@ -90,3 +91,47 @@ test('FileReader error/abort 明确拒绝，成功返回 Base64',async()=>{
+ test('历史报告准确采用已签到课快照，排除缺勤学员',()=>{const f=fixture(true);f.run(card());f.run(schedule());complete(f,{s1:'present',s2:'absent'});f.run({type:'course.save',id:'c1',name:'改名'});assert.deepEqual(studentReport(f.state,'s1').attendance,[{date:'2026-11-18',time:'10:00',course:'美术',units:2}]);assert.deepEqual(studentReport(f.state,'s2').attendance,[]);});
+ test('退款报价在并发新卡后失效，不接受变化金额',()=>{const f=fixture();f.run(card());const c={type:'refund',studentId:'s1',courseId:'c1',date:'2026-11-19',units:2};const quote=refundQuote(f.state,c);f.run(card({cents:20000}));const before=JSON.stringify(f.state);assert.throws(()=>f.run({...c,expectedQuoteFingerprint:quote.fingerprint}),/报价已变化/);assert.equal(JSON.stringify(f.state),before);});
+ test('演示初始化为完整纯命令，非空账本拒绝且无部分变更',()=>{const original=createState(),s=executeCommand(original,{type:'demo.initialize',date:'2026-11-18'});assert.equal(s.packages.length,1);assert.equal(s.lessons.length,1);assert.equal(original.revision,0);assert.throws(()=>executeCommand(s,{type:'demo.initialize'}),/空账本/);});
++test('FR-16 已完成原课的请假学员可建唯一补课，建课不扣课且可备份恢复',()=>{
++ const f=fixture();f.run(card());f.run(schedule());const original=f.state.lessons[0];complete(f,{s1:'leave'});const before=JSON.stringify(f.state.packages);
++ f.run(makeup(original.id));const created=f.state.lessons.at(-1);
++ assert.equal(created.status,'scheduled');assert.equal(created.classId,original.classId);assert.equal(created.courseId,original.courseId);assert.equal(created.teacherId,original.teacherId);assert.equal(created.units,original.units);assert.deepEqual(created.studentIds,['s1']);assert.deepEqual(created.makeupSource,{lessonId:original.id,studentId:'s1'});
++ assert.equal(JSON.stringify(f.state.packages),before);validateState(f.state);
++ const restored=executeCommand(createState(),{type:'restore',backup:exportBackup(f.state),confirmed:true});assert.deepEqual(restored,f.state);
++});
++test('FR-16 未完成、非请假、缺勤及已取消原课均不能作为来源',()=>{
++ const cases=[];
++ const scheduled=fixture();scheduled.run(schedule());cases.push([scheduled,scheduled.state.lessons[0].id,/已完成/]);
++ for(const status of ['present','absent']){const f=fixture();f.run(card());f.run(schedule());complete(f,{s1:status});cases.push([f,f.state.lessons[0].id,/请假/]);}
++ const cancelled=fixture();cancelled.run(schedule());cancelled.run({type:'lesson.cancel',lessonId:cancelled.state.lessons[0].id});cases.push([cancelled,cancelled.state.lessons[0].id,/已完成/]);
++ for(const [f,id,pattern] of cases){const before=JSON.stringify(f.state);assert.throws(()=>f.run(makeup(id)),pattern);assert.equal(JSON.stringify(f.state),before);}
++});
++test('FR-16 同一请假来源重复安排被拒绝，已取消补课仍占用来源',()=>{
++ const f=fixture();f.run(card());f.run(schedule());const source=f.state.lessons[0].id;complete(f,{s1:'leave'});f.run(makeup(source));
++ const before=JSON.stringify(f.state);assert.throws(()=>f.run(makeup(source,{date:'2026-11-20'})),/重复/);assert.equal(JSON.stringify(f.state),before);
++ f.run({type:'lesson.cancel',lessonId:f.state.lessons.at(-1).id});const cancelled=JSON.stringify(f.state);assert.throws(()=>f.run(makeup(source,{date:'2026-11-21'})),/重复/);assert.equal(JSON.stringify(f.state),cancelled);
++});
++test('FR-16 补课到课才按原课程原子扣课，请假不扣',()=>{
++ const f=fixture();f.run(card());f.run(schedule());const source=f.state.lessons[0].id;complete(f,{s1:'leave'});f.run(makeup(source));const makeupId=f.state.lessons.at(-1).id;
++ f.run({type:'lesson.complete',lessonId:makeupId,attendance:{s1:'present'}});const consume=f.state.ledger.at(-1);
++ assert.equal(f.state.packages[0].remainingUnits,4);assert.equal(consume.type,'consume');assert.equal(consume.lessonId,makeupId);assert.equal(consume.units,2);assert.equal(consume.valueCents,3333);validateState(f.state);
++ const g=fixture();g.run(card());g.run(schedule());const source2=g.state.lessons[0].id;complete(g,{s1:'leave'});g.run(makeup(source2));g.run({type:'lesson.complete',lessonId:g.state.lessons.at(-1).id,attendance:{s1:'leave'}});
++ assert.equal(g.state.packages[0].remainingUnits,6);assert.equal(g.state.ledger.filter(r=>r.type==='consume').length,0);validateState(g.state);
++});
++test('FR-16 补课余额不足整节不提交，revision/audit/余额原样',()=>{
++ const f=fixture();f.run(card({units:1,cents:1000}));f.run(schedule());const source=f.state.lessons[0].id;complete(f,{s1:'leave'});f.run(makeup(source));const makeupId=f.state.lessons.at(-1).id;const before=JSON.stringify(f.state);
++ assert.throws(()=>f.run({type:'lesson.complete',lessonId:makeupId,attendance:{s1:'present'}}),/余额/);assert.equal(JSON.stringify(f.state),before);
++});
++test('FR-16 已完成原课不可取消；取消源、缺失源及重复源的备份被拒绝',()=>{
++ const f=fixture();f.run(card());f.run(schedule());const source=f.state.lessons[0].id;complete(f,{s1:'leave'});f.run(makeup(source));const makeupId=f.state.lessons.at(-1).id;
++ assert.throws(()=>f.run({type:'lesson.cancel',lessonId:source}),/完成|取消/);validateState(f.state);
++ const base=exportBackup(f.state),duplicate=structuredClone(base),extra=structuredClone(duplicate.state.lessons.find(l=>l.id===makeupId));extra.id='makeup-dup';extra.date='2026-11-21';duplicate.state.lessons.push(extra);
++ assert.throws(()=>validateState(duplicate.state),/重复/);const before=JSON.stringify(f.state);assert.throws(()=>executeCommand(f.state,{type:'restore',backup:duplicate,confirmed:true}),/重复/);assert.equal(JSON.stringify(f.state),before);
++ const cancelled=structuredClone(base),src=cancelled.state.lessons.find(l=>l.id===source);src.status='cancelled';src.attendance={};assert.throws(()=>validateState(cancelled.state),/补课来源/);
++ const missing=structuredClone(base);missing.state.lessons.find(l=>l.id===makeupId).makeupSource.lessonId='lesson-missing';assert.throws(()=>validateState(missing.state),/不存在/);
++});
++test('FR-16 旧数据缺少 makeupSource 兼容校验、恢复与后续操作',()=>{
++ const f=fixture();f.run(card());f.run(schedule());assert.equal(f.state.lessons[0].makeupSource,undefined);validateState(f.state);
++ assert.deepEqual(executeCommand(createState(),{type:'restore',backup:exportBackup(f.state),confirmed:true}),f.state);
++ complete(f);validateState(f.state);
++ const g=fixture();g.run(card());g.run(schedule());const source=g.state.lessons[0].id;complete(g,{s1:'leave'});g.run(makeup(source));delete g.state.lessons.at(-1).makeupSource;validateState(g.state);
++});

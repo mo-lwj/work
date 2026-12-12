@@ -1,0 +1,201 @@
+﻿diff --git a/README.md b/README.md
+index 8da12a6..5c76aae 100644
+--- a/README.md
++++ b/README.md
+@@ -21,21 +21,22 @@ npm run dev
+ 3. 创建班级并选定学员；选择日期范围和每周上课日批量排课。
+ 4. 为排课逐人签到；到课和迟到扣课，请假和缺勤不扣。整节课任一人余额不足则全部不扣。
+    每位学员需明确选择出勤状态；误排的未完成课可取消后重排。
+-5. 在“收支与统计”选择日期范围，查看净流水、消课金额、课酬和出勤。按需退款、续费、赠课，或记录商品销售。
+-6. 在“家长报告”生成单人学习报告；定期在“资料与备份”导出备份。
++5. 请假学员在已完成课的请假记录上点“安排补课”，选择日期和时间生成一节独立排课；同一请假来源只能安排一节补课，补课到课或迟到才实际扣课。补课未完成前也可取消后重排。
++6. 在“收支与统计”选择日期范围，查看净流水、消课金额、课酬和出勤。按需退款、续费、赠课，或记录商品销售。
++7. 在“家长报告”生成单人学习报告；定期在“资料与备份”导出备份。
+ 
+ ## 业务约定
+ 
+ - 金额保存为整数分，课时最小步长为 0.5。旧卡优先消课，未用余额按新卡优先退款。
+ - 学费和老师课酬分开填写，报名批次保存课酬快照；续费修改新标准不会重算历史。
+ - 迁入课程卡仅迁入余额，不虚增当日收款；赠课收款为零。
+-- 学员归档保留历史账目；已完成签到不允许直接修改。本版本不含签到撤销及补课。
++- 学员归档保留历史账目；已完成签到不允许直接修改。本版本不含签到撤销。
+ - “流水”是实际收付，“消课金额”是已提供服务对应的学费，“老师课酬”按批次约定计算，三者分别展示。
+ - 退款先显示金额和批次供核对，确认后才记账；确认期间报价改变会拒绝提交。其他页面恢复备份后须刷新旧页面再继续写入。
+ 
+ ## 数据与运行边界
+ 
+-数据位于本机浏览器或 Android 应用的 IndexedDB 中。不同浏览器、地址或端口拥有独立数据；卸载应用或清除站点数据会删除本机账本。浏览器首次访问并缓存后支持离线，APK 内含本地资源。没有服务器、云同步和跨手机并发能力。同源页面同时签到通过数据库单事务避免重复扣课。
++数据位于本机浏览器或 Android 应用的 IndexedDB 中。不同浏览器、地址或端口拥有独立数据；卸载应用或清除站点数据会删除本机账本。浏览器首次访问并缓存后支持离线，APK 内含本地资源。没有服务器、云同步和跨手机并发能力。同源页面同时签到通过数据库单事务避免重复扣课；同一请假来源的补课安排也由单事务保证只有一节。
+ 
+ 备份含联系方式与财务记录，请自行妥善保管。发给家长的 PNG 报告只包含该学员的到课记录和课程余额。Android 分享经系统分享面板发送，微信接收及荣耀手机显示效果仍需实机验证。
+ 
+diff --git a/src/app.mjs b/src/app.mjs
+index 897682e..4f30671 100644
+--- a/src/app.mjs
++++ b/src/app.mjs
+@@ -33,11 +33,13 @@ function students(){
+  panel('学员档案',form('search-form',field('按姓名检索','keyword','search',studentFilter,''),'检索')+table(['姓名','联系 / 备注','课程余额','操作'],filtered.map(s=>[esc(s.name)+(s.archived?' <small>已归档</small>':''),`${esc(s.phone)}<br><span class="muted">${esc(s.note)}</span>`,state.courses.map(c=>{const cards=state.packages.filter(p=>p.studentId===s.id&&p.courseId===c.id);return cards.length?`${esc(c.name)} ${units(cards.reduce((n,p)=>n+p.remainingUnits,0))} 课时`:'';}).filter(Boolean).join('<br>')||'—',`<button class="secondary" data-edit="${esc(s.id)}">编辑</button> ${s.archived?'':`<button class="danger" data-archive="${esc(s.id)}">归档</button>`}`])))+
+  panel('课程卡批次',table(['学员 / 课程','类型 / 日期','剩余课时 / 预收','课酬 / 有效期','延期'],state.packages.map(p=>[`${esc(lookup('students',p.studentId))}<br>${esc(lookup('courses',p.courseId))}`,`${esc(({purchase:'新卡',renewal:'续费',migration:'迁入',gift:'赠课'})[p.kind])}<br>${p.date}`,`${units(p.remainingUnits)} / ¥${money(p.remainingCents)}`,`¥${money(p.teacherRateCents)}/课时<br>${p.expiry||'长期'}`,p.expiry?`<form data-extend="${esc(p.id)}"><input aria-label="新有效期" name="expiry" type="date" min="${p.expiry}" required><button class="secondary">延期</button></form>`:'长期有效'])))+alerts;
+ }
++function makeupForm(l,studentId){const value=today()>=l.date?today():l.date;return `<form data-makeup="${esc(l.id)}" data-student="${esc(studentId)}"><label>补课日期<input aria-label="补课日期" name="date" type="date" min="${l.date}" value="${value}" required></label><label>补课时间<input aria-label="补课时间" name="time" type="time" value="10:00" required></label><button class="secondary">安排补课</button></form>`;}
+ function teaching(){
+  const classes=panel('新建 / 编辑班级',form('class-form',label('编辑已有班（可选）',`<select name="id"><option value="">新建班级</option>${options(state.classes)}</select>`)+field('班级名称','name')+label('课程',select('courseId',state.courses))+label('老师',select('teacherId',state.teachers))+label('学员（Ctrl 多选）',select('studentIds',state.students.filter(s=>!s.archived),'multiple required'))));
+  const schedule=panel('单次 / 按周排课',form('schedule-form',label('班级',select('classId',state.classes))+field('起始日期','start','date',today())+field('结束日期（单次同起始日）','end','date',today())+label('星期（Ctrl 多选）',select('weekdays',[{id:'1',name:'周一'},{id:'2',name:'周二'},{id:'3',name:'周三'},{id:'4',name:'周四'},{id:'5',name:'周五'},{id:'6',name:'周六'},{id:'0',name:'周日'}],'multiple required'))+field('时间','time','time','10:00')+field('每节课时','lessons','number','1','required min="0.5" step="0.5"'),'生成排课')+'<p class="muted">自动跳过假期和相同班级时段。排课不占余额；签到按上课日判断有效期。</p>');
++ const booked=new Set(state.lessons.filter(l=>l.status!=='cancelled'&&l.makeupSource).map(l=>`${l.makeupSource.originalLessonId}|${l.makeupSource.studentId}`));
+  return `<div class="grid">${classes}${schedule}</div>`+panel('班级一览',table(['班级','课程 / 教师','学员'],state.classes.map(c=>[esc(c.name),`${esc(lookup('courses',c.courseId))} / ${esc(lookup('teachers',c.teacherId))}`,c.studentIds.map(id=>esc(lookup('students',id))).join('、')])))+
+- panel('课程签到',state.lessons.length?state.lessons.slice().sort((a,b)=>b.date.localeCompare(a.date)||a.time.localeCompare(b.time)).map(l=>`<div class="lesson"><h3>${l.date} ${l.time} · ${esc(l.className)} · ${esc(l.courseName)} / ${esc(l.teacherName)} · ${units(l.units)} 课时 ${l.status==='completed'?'<span class="badge">已完成</span>':l.status==='cancelled'?'<span class="badge">已取消</span>':''}</h3>${l.status==='cancelled'?l.studentIds.map(id=>esc(l.studentNames[id])).join(' / '):l.status==='completed'?l.studentIds.map(id=>`${esc(l.studentNames[id])}：${esc(({present:'到课',late:'迟到（到课）',leave:'请假',absent:'缺勤'})[l.attendance[id]])}`).join(' / '):`<form data-complete="${esc(l.id)}">${l.studentIds.map(id=>label(l.studentNames[id],`<select name="${esc(id)}" required><option value="" selected disabled>请选择出勤</option><option value="present">到课</option><option value="late">迟到（按到课）</option><option value="leave">请假</option><option value="absent">缺勤</option></select>`)).join('')}<button>完成整节签到</button></form><button class="secondary" data-cancel="${esc(l.id)}">取消未完成排课</button>`}</div>`).join(''):'<p class="empty">暂无排课，请先创建班级</p>');
++ panel('课程签到',state.lessons.length?state.lessons.slice().sort((a,b)=>b.date.localeCompare(a.date)||a.time.localeCompare(b.time)).map(l=>`<div class="lesson"><h3>${l.date} ${l.time} · ${esc(l.className)} · ${esc(l.courseName)} / ${esc(l.teacherName)} · ${units(l.units)} 课时 ${l.status==='completed'?'<span class="badge">已完成</span>':l.status==='cancelled'?'<span class="badge">已取消</span>':''}${l.makeupSource?`<span class="badge">补课 · 原课 ${esc(state.lessons.find(x=>x.id===l.makeupSource.originalLessonId)?.date||'')}</span>`:''}</h3>${l.status==='cancelled'?l.studentIds.map(id=>esc(l.studentNames[id])).join(' / '):l.status==='completed'?l.studentIds.map(id=>`${esc(l.studentNames[id])}：${esc(({present:'到课',late:'迟到（到课）',leave:'请假',absent:'缺勤'})[l.attendance[id]])}${l.attendance[id]==='leave'?(booked.has(`${l.id}|${id}`)?'（已安排补课）':makeupForm(l,id)):''}`).join(' / '):`<form data-complete="${esc(l.id)}">${l.studentIds.map(id=>label(l.studentNames[id],`<select name="${esc(id)}" required><option value="" selected disabled>请选择出勤</option><option value="present">到课</option><option value="late">迟到（按到课）</option><option value="leave">请假</option><option value="absent">缺勤</option></select>`)).join('')}<button>完成整节签到</button></form><button class="secondary" data-cancel="${esc(l.id)}">取消未完成排课</button>`}</div>`).join(''):'<p class="empty">暂无排课，请先创建班级</p>');
+ }
+ function finance(){
+  const summary=summarize(state,period.start,period.end,period.teacherId);
+@@ -51,7 +53,7 @@ function settings(){return `<div class="grid">${panel('课程资料',form('cours
+  panel('备份与恢复','<p class="muted">备份含本机全部资料，请妥善保管。恢复会替换当前账本，先校验再在一个事务中替换。Android 导出后请在系统分享面板选择“保存到文件”或文件管理器并指定保存位置。</p><div class="actions"><button id="backup">导出 JSON 备份</button></div>'+form('restore-form',label('备份文件',input('file','file','','required accept="application/json,.json"'))+`<label class="check-row"><input name="confirmed" type="checkbox" required>我确认用备份替换当前本机数据</label>`,'校验并恢复'))+
+  panel('演示数据','<p class="muted">仅可在空账本显式初始化。全部为虚构资料。</p><button id="demo" class="secondary">初始化虚构演示</button>')+
+  panel('恢复事件（独立于业务备份）',table(['代际','时间','恢复来源'],recoveryEvents.map(e=>[e.generation,esc(new Date(e.at).toLocaleString('zh-CN')),esc(e.source)])))+
+- panel('操作审计',table(['版本','时间','命令 / 详情'],state.audit.slice().reverse().map(a=>[a.revision,esc(new Date(a.at).toLocaleString('zh-CN')),`${esc(a.type)}<details><summary>查看操作详情</summary><pre>${esc(JSON.stringify(a.details,null,2))}</pre></details>`])))+'<p class="muted">本版暂不支持请假补课、完成课修改或跨设备同步。</p>';}
++ panel('操作审计',table(['版本','时间','命令 / 详情'],state.audit.slice().reverse().map(a=>[a.revision,esc(new Date(a.at).toLocaleString('zh-CN')),`${esc(a.type)}<details><summary>查看操作详情</summary><pre>${esc(JSON.stringify(a.details,null,2))}</pre></details>`])))+'<p class="muted">本版暂不支持完成课修改或跨设备同步。</p>';}
+ 
+ function bindView(){
+  bind('student-form',async d=>{await dispatch({type:'student.save',id:editing||undefined,...d});editing='';render();});
+@@ -68,6 +70,7 @@ function bindView(){
+  bind('schedule-form',(d,f)=>dispatch({type:'schedule',...d,units:parseUnits(d.lessons),weekdays:[...f.elements.weekdays.selectedOptions].map(o=>Number(o.value))}));
+  document.querySelectorAll('[data-cancel]').forEach(b=>b.onclick=()=>act(()=>dispatch({type:'lesson.cancel',lessonId:b.dataset.cancel})));
+  document.querySelectorAll('[data-complete]').forEach(f=>f.onsubmit=e=>{e.preventDefault();act(()=>dispatch({type:'lesson.complete',lessonId:f.dataset.complete,attendance:Object.fromEntries(new FormData(f))}));});
++ document.querySelectorAll('[data-makeup]').forEach(f=>f.onsubmit=e=>{e.preventDefault();const data=new FormData(f);act(()=>dispatch({type:'lesson.makeup',originalLessonId:f.dataset.makeup,studentId:f.dataset.student,date:data.get('date'),time:data.get('time')}));});
+  bind('period-form',d=>{summarize(state,d.start,d.end,d.teacherId);period=d;render();});
+  bind('refund-form',async d=>{
+    const command={type:'refund',...d,units:parseUnits(d.lessons)},quote=refundQuote(state,command);
+diff --git a/src/domain.mjs b/src/domain.mjs
+index 202a214..ccd8a6d 100644
+--- a/src/domain.mjs
++++ b/src/domain.mjs
+@@ -91,11 +91,22 @@ export function executeCommand(source, command) {
+       const cl=find(s,'classes',c.classId); cl.studentIds.forEach(id=>active(s,id)); date(c.start); date(c.end); check(c.start<=c.end,'起止日期倒置'); check((Date.parse(c.end)-Date.parse(c.start))/86400000<=730,'一次排课最多两年'); check(/^([01]\d|2[0-3]):[0-5]\d$/.test(c.time),'时间无效'); integer(c.units,true);
+       check(Array.isArray(c.weekdays)&&c.weekdays.length&&c.weekdays.every(x=>Number.isInteger(x)&&x>=0&&x<=6),'请选择周几');
+       for(let timestamp=Date.parse(c.start+'T00:00:00Z'),end=Date.parse(c.end+'T00:00:00Z');timestamp<=end;timestamp+=86400000) {
+-        const d=new Date(timestamp),day=d.toISOString().slice(0,10); if(!c.weekdays.includes(d.getUTCDay())||s.holidays.some(h=>h.date===day)||s.lessons.some(l=>l.status!=='cancelled'&&l.classId===cl.id&&l.date===day&&l.time===c.time)) continue;
++        const d=new Date(timestamp),day=d.toISOString().slice(0,10); if(!c.weekdays.includes(d.getUTCDay())||s.holidays.some(h=>h.date===day)||s.lessons.some(l=>l.status!=='cancelled'&&!l.makeupSource&&l.classId===cl.id&&l.date===day&&l.time===c.time)) continue;
+         s.lessons.push({id:next(s,'lesson'),classId:cl.id,className:cl.name,courseId:cl.courseId,courseName:find(s,'courses',cl.courseId).name,teacherId:cl.teacherId,teacherName:find(s,'teachers',cl.teacherId).name,studentIds:[...cl.studentIds],studentNames:Object.fromEntries(cl.studentIds.map(id=>[id,find(s,'students',id).name])),date:day,time:c.time,units:c.units,status:'scheduled',attendance:{}});
+       } break;
+     }
+     case 'lesson.cancel': {row=find(s,'lessons',c.lessonId);check(row.status==='scheduled','只能取消未完成排课；已完成或取消课程不可取消');row.status='cancelled';break;}
++    case 'lesson.makeup': {
++      const source=find(s,'lessons',c.originalLessonId); check(source.status==='completed','只能为已完成的课程安排补课');
++      const student=active(s,c.studentId); check(source.studentIds.includes(student.id),'只能为原课请假的学员安排补课');
++      check(source.attendance?.[student.id]==='leave','只能为原课请假的学员安排补课');
++      check(!s.lessons.some(l=>l.status!=='cancelled'&&l.makeupSource?.originalLessonId===source.id&&l.makeupSource?.studentId===student.id),'该请假来源已有补课，不能重复安排');
++      date(c.date); check(c.date>=source.date,'补课日期不能早于原课程'); check(/^([01]\d|2[0-3]):[0-5]\d$/.test(c.time),'时间无效');
++      const units=c.units??source.units; integer(units,true);
++      const teacher=find(s,'teachers',c.teacherId||source.teacherId);
++      s.lessons.push({id:next(s,'lesson'),classId:source.classId,className:source.className,courseId:source.courseId,courseName:source.courseName,teacherId:teacher.id,teacherName:teacher.name,studentIds:[student.id],studentNames:{[student.id]:student.name},date:c.date,time:c.time,units,status:'scheduled',attendance:{},makeupSource:{originalLessonId:source.id,studentId:student.id}});
++      break;
++    }
+     case 'lesson.complete': {
+       row=find(s,'lessons',c.lessonId); check(row.status==='scheduled','课程已完成或取消，不能签到'); check(c.attendance&&Object.keys(c.attendance).length===row.studentIds.length,'请为每位学员选择出勤');
+       for(const studentId of row.studentIds) {
+@@ -148,8 +159,18 @@ export function validateState(s) {
+     else { const l=find(s,'lessons',r.lessonId);find(s,'teachers',r.teacherId);check(l.status==='completed'&&l.studentIds.includes(r.studentId)&&l.courseId===r.courseId&&l.teacherId===r.teacherId&&l.date===r.date&&l.units===r.units&&['present','late'].includes(l.attendance[r.studentId])&&r.cashCents===0,'消课关联无效'); const key=r.lessonId+':'+r.studentId;check(!consumption.has(key),'重复消课');consumption.set(key,r); }
+   }
+   s.packages.forEach(p=>{const b=balances.get(p.id);check(b.purchases===1&&b.units===p.remainingUnits&&b.cents===p.remainingCents,'课程卡余额与账本不一致');});
+-  check(new Set(s.lessons.filter(l=>l.status!=='cancelled').map(l=>`${l.classId}|${l.date}|${l.time}`)).size===s.lessons.filter(l=>l.status!=='cancelled').length,'排课重复');
++  check(new Set(s.lessons.filter(l=>l.status!=='cancelled'&&!l.makeupSource).map(l=>`${l.classId}|${l.date}|${l.time}`)).size===s.lessons.filter(l=>l.status!=='cancelled'&&!l.makeupSource).length,'排课重复');
+   s.lessons.forEach(l=>{find(s,'classes',l.classId);find(s,'courses',l.courseId);find(s,'teachers',l.teacherId);members(l.studentIds);text(l.className);text(l.courseName);text(l.teacherName);check(l.studentNames&&Object.keys(l.studentNames).length===l.studentIds.length,'排课名单快照无效');l.studentIds.forEach(id=>text(l.studentNames[id]));date(l.date);integer(l.units,true);check(/^([01]\d|2[0-3]):[0-5]\d$/.test(l.time)&&['scheduled','completed','cancelled'].includes(l.status)&&l.attendance&&typeof l.attendance==='object','课程结构无效');if(l.status==='completed'){check(Object.keys(l.attendance).length===l.studentIds.length,'出勤记录缺失');l.studentIds.forEach(id=>{check(['present','late','leave','absent'].includes(l.attendance[id]),'出勤无效');check(consumption.has(l.id+':'+id)===['present','late'].includes(l.attendance[id]),'出勤与消课不一致');});}else check(Object.keys(l.attendance).length===0,'未完成课不能含签到');});
++  const makeupKeys=new Set();
++  s.lessons.forEach(l=>{
++    if(!l.makeupSource) return;
++    check(typeof l.makeupSource==='object'&&typeof l.makeupSource.originalLessonId==='string'&&typeof l.makeupSource.studentId==='string'&&l.makeupSource.originalLessonId!==l.id,'补课来源无效');
++    const original=find(s,'lessons',l.makeupSource.originalLessonId);
++    check(original.status==='completed'&&original.studentIds.includes(l.makeupSource.studentId)&&original.attendance?.[l.makeupSource.studentId]==='leave','补课来源无效');
++    check(l.studentIds.length===1&&l.studentIds[0]===l.makeupSource.studentId,'补课名单无效');
++    check(l.classId===original.classId&&l.courseId===original.courseId&&l.date>=original.date,'补课关联无效');
++    if(l.status!=='cancelled'){const key=l.makeupSource.originalLessonId+'|'+l.makeupSource.studentId;check(!makeupKeys.has(key),'同一请假来源只能安排一节补课');makeupKeys.add(key);}
++  });
+   check(s.audit.length===s.revision,'审计版本不一致'); s.audit.forEach((a,i)=>check(a.revision===i+1&&typeof a.type==='string'&&a.details?.type===a.type&&typeof a.at==='string'&&!Number.isNaN(Date.parse(a.at)),'审计记录无效'));
+   return true;
+ }
+diff --git a/tests/browser.spec.mjs b/tests/browser.spec.mjs
+index 45ef7dd..e3c04ae 100644
+--- a/tests/browser.spec.mjs
++++ b/tests/browser.spec.mjs
+@@ -75,3 +75,25 @@ test('异步报告切换学员及恢复使旧结果失效，分享匹配当前
+  await ready(page);await setup(page,{second:true});await page.locator('#refresh-data').click();await expect(page.locator('#notice')).toHaveText('已加载最新账本');await page.evaluate(()=>{const original=HTMLCanvasElement.prototype.toBlob;window.reportCalls=0;window.revoked=[];const revoke=URL.revokeObjectURL;URL.revokeObjectURL=url=>{window.revoked.push(url);revoke(url);};HTMLCanvasElement.prototype.toBlob=function(callback,...args){const call=++window.reportCalls;original.call(this,blob=>setTimeout(()=>{callback(blob);if(call===1)window.firstReportDone=true;},call===1?600:0),...args);};navigator.canShare=()=>true;navigator.share=async({files})=>{window.sharedBytes=await Promise.all(files.map(async f=>[...new Uint8Array(await f.arrayBuffer())]));};});await page.goto('/#reports');await page.locator('#report-form button').click();await page.locator('#report-form [name=studentId]').selectOption('s2');await expect(page.locator('#report-preview img')).toHaveCount(0);await page.locator('#report-form button').click();await expect(page.locator('#report-preview img')).toHaveAttribute('alt','秘密小星学习报告');const url=await page.locator('#report-preview img').getAttribute('src');await expect.poll(()=>page.evaluate(()=>window.firstReportDone)).toBe(true);await expect(page.locator('#report-preview img')).toHaveAttribute('src',url);expect(await page.evaluate(()=>window.revoked.length)).toBeGreaterThan(0);await page.locator('#share-report').click();await expect.poll(()=>page.evaluate(()=>window.sharedBytes?.length)).toBe(1);expect(await page.evaluate(async url=>[...new Uint8Array(await(await fetch(url)).arrayBuffer())],url)).toEqual(await page.evaluate(()=>window.sharedBytes[0]));
+  await page.evaluate(()=>{const original=HTMLCanvasElement.prototype.toBlob;HTMLCanvasElement.prototype.toBlob=function(callback,...args){original.call(this,blob=>setTimeout(()=>callback(blob),600),...args);};});await page.locator('#report-form button').click();await page.evaluate(async()=>{const {openStore}=await import('/src/store.mjs');const s=await openStore();await s.dispatch({type:'restore',backup:await s.backup(),confirmed:true});s.close();});await expect(page.locator('#updates')).toBeVisible();await expect(page.locator('#report-preview img')).toHaveCount(0);await expect(page.locator('#share-report')).toHaveCount(0);await page.waitForTimeout(800);await expect(page.locator('#report-preview img')).toHaveCount(0);
+ });
++test('请假记录可安排补课：待签到状态、到课正常消课',async({page})=>{
++ await ready(page);await setup(page);await page.locator('#refresh-data').click();await expect(page.locator('#notice')).toHaveText('已加载最新账本');await page.goto('/#teaching');
++ await page.locator('[data-complete] select').selectOption('leave');await page.getByRole('button',{name:'完成整节签到'}).click();await expect(page.locator('#notice')).toHaveText('已保存到本机账本');
++ await expect(page.locator('.lesson').filter({hasText:'测试小禾：请假'})).toHaveCount(1);
++ const entry=page.locator('[data-makeup]');await expect(entry).toHaveCount(1);
++ expect((await read(page)).packages[0].remainingUnits).toBe(6);
++ await entry.locator('[name=date]').fill('2026-11-20');await entry.locator('[name=time]').fill('14:00');await entry.getByRole('button',{name:'安排补课'}).click();
++ await expect(page.locator('#notice')).toHaveText('已保存到本机账本');await expect(page.getByText('已安排补课')).toBeVisible();
++ let state=await read(page);expect(state.lessons).toHaveLength(2);const makeup=state.lessons[1];expect(makeup.makeupSource).toEqual({originalLessonId:state.lessons[0].id,studentId:'s1'});expect(makeup.status).toBe('scheduled');expect(state.packages[0].remainingUnits).toBe(6);
++ const card=page.locator('.lesson').filter({hasText:'补课 · 原课'});await expect(card).toHaveCount(1);await card.locator('[data-complete] select').selectOption('present');await card.getByRole('button',{name:'完成整节签到'}).click();
++ await expect(page.locator('#notice')).toHaveText('已保存到本机账本');
++ state=await read(page);expect(state.packages[0].remainingUnits).toBe(4);expect(state.ledger.filter(r=>r.type==='consume')).toHaveLength(1);expect(state.ledger.at(-1).lessonId).toBe(makeup.id);
++});
++test('两页同时为同一请假安排补课，恰好一次成功',async({page,context})=>{
++ await ready(page);const lessonId=await setup(page);
++ await page.evaluate(async lessonId=>{const {openStore}=await import('/src/store.mjs');const s=await openStore();await s.dispatch({type:'lesson.complete',lessonId,attendance:{s1:'leave'}});s.close();},lessonId);
++ const other=await context.newPage();await ready(other);
++ const arrange=p=>p.evaluate(async lessonId=>{const {openStore}=await import('/src/store.mjs');const s=await openStore();try{await s.dispatch({type:'lesson.makeup',originalLessonId:lessonId,studentId:'s1',date:'2026-11-20',time:'14:00'});return 'success';}catch(e){return e.message;}finally{s.close();}},lessonId);
++ const results=await Promise.all([arrange(page),arrange(other)]);
++ expect(results.filter(x=>x==='success')).toHaveLength(1);expect(results.find(x=>x!=='success')).toContain('重复');
++ expect((await read(page)).lessons.filter(l=>l.makeupSource)).toHaveLength(1);
++});
+diff --git a/tests/domain.test.mjs b/tests/domain.test.mjs
+index c3f1124..bfa9756 100644
+--- a/tests/domain.test.mjs
++++ b/tests/domain.test.mjs
+@@ -90,3 +90,51 @@ test('FileReader error/abort 明确拒绝，成功返回 Base64',async()=>{
+ test('历史报告准确采用已签到课快照，排除缺勤学员',()=>{const f=fixture(true);f.run(card());f.run(schedule());complete(f,{s1:'present',s2:'absent'});f.run({type:'course.save',id:'c1',name:'改名'});assert.deepEqual(studentReport(f.state,'s1').attendance,[{date:'2026-11-18',time:'10:00',course:'美术',units:2}]);assert.deepEqual(studentReport(f.state,'s2').attendance,[]);});
+ test('退款报价在并发新卡后失效，不接受变化金额',()=>{const f=fixture();f.run(card());const c={type:'refund',studentId:'s1',courseId:'c1',date:'2026-11-19',units:2};const quote=refundQuote(f.state,c);f.run(card({cents:20000}));const before=JSON.stringify(f.state);assert.throws(()=>f.run({...c,expectedQuoteFingerprint:quote.fingerprint}),/报价已变化/);assert.equal(JSON.stringify(f.state),before);});
+ test('演示初始化为完整纯命令，非空账本拒绝且无部分变更',()=>{const original=createState(),s=executeCommand(original,{type:'demo.initialize',date:'2026-11-18'});assert.equal(s.packages.length,1);assert.equal(s.lessons.length,1);assert.equal(original.revision,0);assert.throws(()=>executeCommand(s,{type:'demo.initialize'}),/空账本/);});
++test('请假后安排补课：同一来源仅一次，补课到课正常扣课',()=>{
++ const f=fixture(); f.run(card()); f.run(schedule()); complete(f,{s1:'leave'});
++ const original=f.state.lessons[0],command={type:'lesson.makeup',originalLessonId:original.id,studentId:'s1',date:'2026-11-20',time:'14:00'};
++ f.run(command); const makeup=f.state.lessons.at(-1);
++ assert.equal(makeup.status,'scheduled'); assert.deepEqual(makeup.studentIds,['s1']); assert.equal(makeup.units,2);
++ assert.deepEqual(makeup.makeupSource,{originalLessonId:original.id,studentId:'s1'});
++ assert.equal(f.state.packages[0].remainingUnits,6);
++ assert.throws(()=>f.run(command),/重复/); assert.equal(f.state.lessons.length,2);
++ f.run({type:'lesson.complete',lessonId:makeup.id,attendance:{s1:'present'}});
++ assert.equal(f.state.packages[0].remainingUnits,4);
++ const consume=f.state.ledger.at(-1); assert.equal(consume.lessonId,makeup.id); assert.equal(consume.units,2); assert.throws(()=>f.run(command),/重复/); validateState(f.state);
++});
++test('补课只接受已完成课中的请假学员，可取消重排且不占班级时段',()=>{
++ const f=fixture(true); f.run(card()); f.run(schedule()); const original=f.state.lessons[0];
++ assert.throws(()=>f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s1',date:'2026-11-19',time:'14:00'}),/已完成/);
++ complete(f,{s1:'present',s2:'leave'});
++ assert.throws(()=>f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s1',date:'2026-11-19',time:'14:00'}),/请假/);
++ assert.throws(()=>f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s2',date:'2026-11-17',time:'14:00'}),/不能早于/);
++ assert.throws(()=>f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s2',date:'2026-11-19',time:'9:00'}),/时间/);
++ f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s2',date:'2026-11-19',time:'14:00'});
++ const first=f.state.lessons.at(-1); assert.equal(first.makeupSource.studentId,'s2');
++ f.run(schedule({start:'2026-11-19',end:'2026-11-19',weekdays:[4],time:'14:00'})); assert.equal(f.state.lessons.length,3);
++ f.run({type:'lesson.cancel',lessonId:first.id});
++ f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s2',date:'2026-11-20',time:'14:00'});
++ assert.equal(f.state.lessons.filter(l=>l.makeupSource&&l.status!=='cancelled').length,1);
++ f.run({type:'student.archive',studentId:'s2'});
++ assert.throws(()=>f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s2',date:'2026-11-21',time:'14:00'}),/归档/);
++ validateState(f.state);
++});
++test('补课请假/缺勤不扣课，补课余额不足整单原子拒绝',()=>{
++ const f=fixture(); f.run(card({units:1})); f.run(schedule()); complete(f,{s1:'leave'});
++ const original=f.state.lessons[0]; f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s1',date:'2026-11-20',time:'14:00'});
++ complete(f,{s1:'leave'}); assert.equal(f.state.packages[0].remainingUnits,1);
++ const g=fixture(); g.run(card({units:1})); g.run(schedule()); complete(g,{s1:'leave'});
++ const source=g.state.lessons[0]; g.run({type:'lesson.makeup',originalLessonId:source.id,studentId:'s1',date:'2026-11-20',time:'14:00'});
++ const before=JSON.stringify(g.state); assert.throws(()=>complete(g,{s1:'present'}),/余额/); assert.equal(JSON.stringify(g.state),before);
++});
++test('补课来源备份校验：篡改迟到、非请假或自引用均拒绝，合法备份恢复等价',()=>{
++ const f=fixture(true); f.run(card()); f.run(schedule()); complete(f,{s1:'leave',s2:'absent'});
++ const original=f.state.lessons[0]; f.run({type:'lesson.makeup',originalLessonId:original.id,studentId:'s1',date:'2026-11-20',time:'14:00'});
++ const backup=exportBackup(f.state); assert.deepEqual(executeCommand(createState(),{type:'restore',backup,confirmed:true}),f.state);
++ for(const mutate of [
++  b=>{b.state.lessons.find(x=>x.makeupSource).makeupSource.studentId='s2';},
++  b=>{const l=b.state.lessons.find(x=>x.makeupSource);l.makeupSource.originalLessonId=l.id;},
++  b=>{const l=b.state.lessons.find(x=>x.makeupSource);l.studentIds=['s2'];l.studentNames={s2:'小星'};},
++  b=>{b.state.lessons.find(x=>x.makeupSource).date='2026-11-17';}
++ ]) { const bad=structuredClone(backup); mutate(bad); assert.throws(()=>executeCommand(f.state,{type:'restore',backup:bad,confirmed:true})); }
++});
